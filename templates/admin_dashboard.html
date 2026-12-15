@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Dashboard Gestão • {{ software_nome }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+  <!-- Cabeçalho da Empresa + Status Criptográfico REP-P -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Painel Administrativo REP-P</span>
+      <h1 class="text-xl font-bold text-slate-900">{{ empresa.razao_social if empresa else 'Empresa' }}</h1>
+      <p class="text-xs text-slate-500 font-mono">
+        CNPJ: {{ formatar_cnpj(empresa.cnpj) if empresa else '-' }} • Último NSR Emitido: <strong>{{ "%09d"|format(integridade.ultimo_nsr) }}</strong>
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5">
+      {% if integridade.integro %}
+      <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+        <span>Cadeia SHA-256 Íntegra ({{ integridade.total_registros }} batidas)</span>
+      </div>
+      {% else %}
+      <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+        <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600"></i>
+        <span>Alerta de Integridade NSR/Hash!</span>
+      </div>
+      {% endif %}
+      <a href="{{ url_for('admin_espelho') }}"
+         class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+        <i data-lucide="download" class="w-4 h-4"></i> Exportar AFD / AEJ / Espelhos
+      </a>
+    </div>
+  </div>
+
+  <!-- Cards de Indicadores em Tempo Real -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Trabalhando Agora</span>
+        <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+          <i data-lucide="user-check" class="w-5 h-5"></i>
+        </div>
+      </div>
+      <p class="text-3xl font-bold text-slate-900 mt-3">{{ trabalhando_agora|length }}</p>
+      <p class="text-xs text-slate-500 mt-1">de {{ total_ativos }} colaborador(es) ativo(s)</p>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Em Intervalo</span>
+        <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
+          <i data-lucide="coffee" class="w-5 h-5"></i>
+        </div>
+      </div>
+      <p class="text-3xl font-bold text-slate-900 mt-3">{{ em_intervalo|length }}</p>
+      <p class="text-xs text-slate-500 mt-1">Intrajornada em andamento</p>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Ausentes / Atrasados</span>
+        <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
+          <i data-lucide="clock-alert" class="w-5 h-5"></i>
+        </div>
+      </div>
+      <p class="text-3xl font-bold text-slate-900 mt-3">{{ ausentes_atrasados|length }}</p>
+      <p class="text-xs text-slate-500 mt-1">Previstos na escala de hoje sem entrada</p>
+    </div>
+
+    <a href="{{ url_for('admin_ajustes') }}" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-amber-400 shadow-sm transition block">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Ajustes Pendentes</span>
+        <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+          <i data-lucide="inbox" class="w-5 h-5"></i>
+        </div>
+      </div>
+      <p class="text-3xl font-bold text-amber-600 mt-3">{{ ajustes_pendentes }}</p>
+      <p class="text-xs text-emerald-700 font-semibold mt-1">Revisar fila de aprovações →</p>
+    </a>
+  </div>
+
+  <!-- Listas em Tempo Real: Em Jornada / Intervalo vs Ausentes -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Colaboradores Ativos Hoje -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Presença em Tempo Real (Hoje)</h2>
+        <span class="text-xs text-slate-500">{{ agora_servidor.strftime('%d/%m/%Y %H:%M') }}</span>
+      </div>
+      <div class="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+        {% for item in trabalhando_agora %}
+        <div class="px-5 py-3.5 flex items-center justify-between text-xs">
+          <div>
+            <p class="font-bold text-slate-900 text-sm">{{ item.usuario.nome }}</p>
+            <p class="text-slate-500">{{ item.usuario.cargo or 'Colaborador' }} • {{ item.qtd_batidas }} batida(s)</p>
+          </div>
+          <div class="text-right">
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Trabalhando</span>
+            <p class="font-mono text-slate-500 mt-1">Última: {{ item.ultima_batida }}</p>
+          </div>
+        </div>
+        {% endfor %}
+
+        {% for item in em_intervalo %}
+        <div class="px-5 py-3.5 flex items-center justify-between text-xs">
+          <div>
+            <p class="font-bold text-slate-900 text-sm">{{ item.usuario.nome }}</p>
+            <p class="text-slate-500">{{ item.usuario.cargo or 'Colaborador' }}</p>
+          </div>
+          <div class="text-right">
+            <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">Em Intervalo</span>
+            <p class="font-mono text-slate-500 mt-1">Saída interv.: {{ item.ultima_batida }}</p>
+          </div>
+        </div>
+        {% endfor %}
+
+        {% for item in encerraram_jornada %}
+        <div class="px-5 py-3.5 flex items-center justify-between text-xs">
+          <div>
+            <p class="font-bold text-slate-900 text-sm">{{ item.usuario.nome }}</p>
+            <p class="text-slate-500">{{ item.usuario.cargo or 'Colaborador' }}</p>
+          </div>
+          <div class="text-right">
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">Jornada Encerrada</span>
+            <p class="font-mono text-slate-500 mt-1">Saída: {{ item.ultima_batida }}</p>
+          </div>
+        </div>
+        {% endfor %}
+
+        {% if not trabalhando_agora and not em_intervalo and not encerraram_jornada %}
+        <p class="p-6 text-center text-xs text-slate-400">Nenhuma marcação registrada na data de hoje até o momento.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Ausentes / Atrasados na Escala de Hoje -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Sem Marcação Hoje (Previstos na Escala)</h2>
+        <span class="text-xs text-slate-500">Tolerância Art. 58 (+5 min)</span>
+      </div>
+      <div class="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+        {% for item in ausentes_atrasados %}
+        <div class="px-5 py-3.5 flex items-center justify-between text-xs">
+          <div>
+            <p class="font-bold text-slate-900 text-sm">{{ item.usuario.nome }}</p>
+            <p class="text-slate-500">{{ item.escala_nome }}</p>
+          </div>
+          <div class="text-right">
+            {% if item.atrasado %}
+            <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">Atrasado / Ausente</span>
+            {% else %}
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">Aguardando Entrada</span>
+            {% endif %}
+            <p class="font-mono text-slate-500 mt-1">Previsto: {{ item.entrada_prevista }}</p>
+          </div>
+        </div>
+        {% else %}
+        <p class="p-6 text-center text-xs text-slate-400">Nenhum colaborador pendente ou atrasado neste momento.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Últimas Marcações REP-P Emitidas (Fluxo Contínuo NSR) -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Últimos Registros REP-P (NSR Atômico)</h2>
+      <a href="{{ url_for('admin_colaboradores') }}" class="text-xs font-semibold text-emerald-700 hover:underline">Gerenciar Colaboradores →</a>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-xs">
+        <thead class="bg-slate-50 text-slate-600 uppercase font-semibold">
+          <tr>
+            <th class="px-4 py-3 text-left">NSR</th>
+            <th class="px-4 py-3 text-left">Colaborador</th>
+            <th class="px-4 py-3 text-left">Data / Hora Oficial</th>
+            <th class="px-4 py-3 text-left">Tipo</th>
+            <th class="px-4 py-3 text-left">Hash SHA-256</th>
+            <th class="px-4 py-3 text-right">Recibo</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for m in ultimas_marcacoes %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-mono font-bold text-slate-900">{{ "%09d"|format(m.nsr) }}</td>
+            <td class="px-4 py-3 font-medium text-slate-800">{{ m.usuario_nome }}</td>
+            <td class="px-4 py-3 font-mono text-slate-700">{{ m.data_formatada }} {{ m.hora_formatada }}</td>
+            <td class="px-4 py-3">
+              <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold">{{ m.tipo_label }}</span>
+            </td>
+            <td class="px-4 py-3 font-mono text-[11px] text-slate-500">{{ m.hash_sha256[:24] }}...</td>
+            <td class="px-4 py-3 text-right">
+              <a href="{{ url_for('ver_comprovante', marcacao_id=m._id) }}" class="text-emerald-700 hover:underline font-semibold">Comprovante</a>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" class="px-4 py-8 text-center text-slate-400">Nenhuma marcação registrada ainda.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

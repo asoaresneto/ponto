@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}Espelho de Ponto & Exportações Legais • {{ software_nome }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6"
+     x-data="{ modalTratamento: false, dataAlvo: '', categoriaTrat: 'INCLUSAO_BATIDA' }">
+
+  <!-- Barra de Filtro: Colaborador + Competência + Exportações Portaria 671 -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+      <form method="GET" action="{{ url_for('admin_espelho') }}" class="flex flex-wrap items-end gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Colaborador</label>
+          <select name="usuario_id" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white min-w-[240px]">
+            {% for c in colaboradores %}
+            <option value="{{ c._id }}" {{ 'selected' if (c._id|string) == usuario_id_sel else '' }}>
+              {{ c.nome }} ({{ formatar_cpf(c.cpf) }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mês</label>
+          <select name="mes" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+            {% for m in range(1, 13) %}
+            <option value="{{ m }}" {{ 'selected' if m == mes_sel else '' }}>{{ "%02d"|format(m) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Ano</label>
+          <input type="number" name="ano" value="{{ ano_sel }}" min="2024" max="2035"
+                 class="w-24 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <button type="submit"
+                class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold h-[38px]">
+          Consultar Espelho
+        </button>
+      </form>
+
+      {% if espelho %}
+      <!-- Botões de Exportação Legal Portaria 671/2021 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{{ url_for('admin_exportar_espelho_pdf', usuario_id=usuario_id_sel, ano=ano_sel, mes=mes_sel) }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">
+          <i data-lucide="file-down" class="w-4 h-4"></i> PDF Espelho de Ponto
+        </a>
+        <a href="{{ url_for('admin_exportar_afd', ano=ano_sel, mes=mes_sel, todos=1) }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold">
+          <i data-lucide="file-code" class="w-4 h-4"></i> TXT (AFD Portaria 671)
+        </a>
+        <a href="{{ url_for('admin_exportar_aej', ano=ano_sel, mes=mes_sel, usuario_id=usuario_id_sel) }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold">
+          <i data-lucide="table" class="w-4 h-4"></i> CSV/TXT (AEJ)
+        </a>
+        <a href="{{ url_for('admin_exportar_aej', ano=ano_sel, mes=mes_sel, todos=1) }}"
+           class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-semibold"
+           title="Exportar AEJ consolidado de toda a empresa na competência">
+          AEJ Empresa
+        </a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if espelho %}
+  <!-- Resumo CLT Mensal do Colaborador -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+    <div class="bg-white p-4 rounded-2xl border border-slate-200">
+      <span class="text-[11px] font-semibold uppercase text-slate-400 block">Previstas</span>
+      <span class="text-lg font-bold font-mono text-slate-800">{{ espelho.totais.fmt_previstos }}</span>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border border-slate-200">
+      <span class="text-[11px] font-semibold uppercase text-slate-400 block">Trabalhadas</span>
+      <span class="text-lg font-bold font-mono text-slate-900">{{ espelho.totais.fmt_trabalhados }}</span>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border border-slate-200">
+      <span class="text-[11px] font-semibold uppercase text-emerald-600 block">Extras 50%</span>
+      <span class="text-lg font-bold font-mono text-emerald-700">{{ espelho.totais.fmt_extras_50 }}</span>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border border-slate-200">
+      <span class="text-[11px] font-semibold uppercase text-emerald-600 block">Extras 100%</span>
+      <span class="text-lg font-bold font-mono text-emerald-700">{{ espelho.totais.fmt_extras_100 }}</span>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border border-slate-200">
+      <span class="text-[11px] font-semibold uppercase text-rose-500 block">Atrasos/Faltas</span>
+      <span class="text-lg font-bold font-mono text-rose-700">{{ espelho.totais.fmt_atrasos }}</span>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border border-slate-200">
+      <span class="text-[11px] font-semibold uppercase text-indigo-500 block">Adic. Noturno</span>
+      <span class="text-lg font-bold font-mono text-indigo-700">{{ espelho.totais.fmt_noturno }}</span>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border-2 {{ 'border-emerald-300 bg-emerald-50/40' if espelho.totais.saldo_banco_min >= 0 else 'border-rose-300 bg-rose-50/40' }}">
+      <span class="text-[11px] font-bold uppercase text-slate-600 block">Saldo Banco</span>
+      <span class="text-lg font-bold font-mono {{ 'text-emerald-800' if espelho.totais.saldo_banco_min >= 0 else 'text-rose-800' }}">
+        {{ espelho.totais.fmt_saldo_banco }}
+      </span>
+    </div>
+  </div>
+
+  <!-- Info de Assinatura Eletrônica e Escala -->
+  <div class="bg-white rounded-2xl border border-slate-200 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+    <div class="text-slate-600">
+      <strong>Colaborador:</strong> {{ espelho.usuario.nome }} •
+      <strong>Escala:</strong> {{ espelho.escala.nome if espelho.escala else '44h Padrão' }} •
+      <strong>Admissão:</strong> {{ espelho.usuario.data_admissao or '-' }}
+    </div>
+    <div>
+      {% if espelho.aceite %}
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+        <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+        Aceite Eletrônico Assinado em {{ espelho.aceite.assinado_em.strftime('%d/%m/%Y %H:%M') }} (IP {{ espelho.aceite.ip }})
+      </span>
+      {% else %}
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-semibold">
+        <i data-lucide="clock" class="w-3.5 h-3.5"></i> Aguardando assinatura eletrônica do colaborador
+      </span>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Tabela Detalhada Dia a Dia -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-xs">
+        <thead class="bg-slate-900 text-white uppercase font-semibold">
+          <tr>
+            <th class="px-3 py-3 text-left">Data</th>
+            <th class="px-3 py-3 text-left">Marcações (Originais + *Tratamentos AEJ)</th>
+            <th class="px-3 py-3 text-left">Status</th>
+            <th class="px-3 py-3 text-center">Prev.</th>
+            <th class="px-3 py-3 text-center">Trab.</th>
+            <th class="px-3 py-3 text-center">HE 50%</th>
+            <th class="px-3 py-3 text-center">HE 100%</th>
+            <th class="px-3 py-3 text-center">Atraso</th>
+            <th class="px-3 py-3 text-center">Noturno</th>
+            <th class="px-3 py-3 text-center">Saldo</th>
+            <th class="px-3 py-3 text-right">Tratamento</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for d in espelho.dias %}
+          <tr class="hover:bg-slate-50 {{ 'bg-amber-50/50' if d.alertas else ('bg-slate-50/60' if d.eh_domingo or d.eh_feriado else '') }}">
+            <td class="px-3 py-2.5 whitespace-nowrap font-mono font-semibold text-slate-800">
+              {{ d.data_br[:5] }} <span class="font-sans text-slate-400">{{ d.dia_semana }}</span>
+            </td>
+            <td class="px-3 py-2.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                {% for b in d.batidas_ativas %}
+                  {% if b.origem == 'ORIGINAL' %}
+                  <a href="{{ url_for('ver_comprovante', marcacao_id=b.id) }}"
+                     class="px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 font-mono font-semibold text-slate-800"
+                     title="Original REP-P • NSR {{ '%09d'|format(b.nsr) }}">
+                    {{ b.hora_curta }}
+                  </a>
+                  {% else %}
+                  <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono font-semibold"
+                        title="Inclusão AEJ: {{ b.motivo }}">
+                    {{ b.hora_curta }}*
+                  </span>
+                  {% endif %}
+                {% else %}
+                  <span class="text-slate-300">—</span>
+                {% endfor %}
+
+                {% if d.tolerancia_art58 %}
+                <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-semibold" title="Tolerância Art. 58 §1º CLT aplicada">Art.58</span>
+                {% endif %}
+              </div>
+
+              {% for al in d.alertas %}
+              <div class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold {{ 'text-rose-700' if al.nivel == 'erro' else 'text-amber-700' }}">
+                <span>⚠ {{ al.texto }}</span>
+              </div>
+              {% endfor %}
+            </td>
+            <td class="px-3 py-2.5 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-full font-semibold
+                {{ 'bg-rose-100 text-rose-800' if d.status_dia in ('Falta', 'Incompleto') else ('bg-emerald-100 text-emerald-800' if d.status_dia in ('Normal', 'Abonado') else 'bg-slate-100 text-slate-600') }}">
+                {{ d.status_dia }}
+              </span>
+            </td>
+            <td class="px-3 py-2.5 text-center font-mono text-slate-500">{{ d.fmt_previstos }}</td>
+            <td class="px-3 py-2.5 text-center font-mono font-semibold text-slate-900">{{ d.fmt_trabalhados }}</td>
+            <td class="px-3 py-2.5 text-center font-mono text-emerald-700">{{ d.fmt_extras_50 }}</td>
+            <td class="px-3 py-2.5 text-center font-mono text-emerald-700">{{ d.fmt_extras_100 }}</td>
+            <td class="px-3 py-2.5 text-center font-mono text-rose-700">{{ d.fmt_atrasos }}</td>
+            <td class="px-3 py-2.5 text-center font-mono text-indigo-700">{{ d.fmt_noturno }}</td>
+            <td class="px-3 py-2.5 text-center font-mono font-bold {{ 'text-emerald-700' if d.saldo_dia_min >= 0 else 'text-rose-700' }}">{{ d.fmt_saldo }}</td>
+            <td class="px-3 py-2.5 text-right whitespace-nowrap">
+              <button type="button" @click="dataAlvo = '{{ d.data }}'; modalTratamento = true"
+                      class="text-emerald-700 hover:text-emerald-900 font-semibold underline">
+                + Ajuste AEJ
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODAL: LANÇAMENTO DE TRATAMENTO / ABONO DIRETO PELO RH (CONFORMIDADE AEJ) -->
+  <div x-show="modalTratamento" x-cloak
+       class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div @click.away="modalTratamento = false"
+         class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-sm">Lançar Tratamento Auditado (AEJ)</h3>
+          <p class="text-[11px] text-slate-400">Mantém os registros originais REP-P intocados</p>
+        </div>
+        <button type="button" @click="modalTratamento = false" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <form method="POST" action="{{ url_for('admin_ajustes') }}" class="p-6 space-y-4 text-sm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="acao" value="lancamento_direto" />
+        <input type="hidden" name="usuario_id" value="{{ usuario_id_sel }}" />
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Data de Referência</label>
+          <input type="date" name="data_referencia" x-model="dataAlvo" required
+                 class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Natureza do Tratamento</label>
+          <select name="categoria" x-model="categoriaTrat"
+                  class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+            <option value="INCLUSAO_BATIDA">Inclusão de Marcação Esquecida</option>
+            <option value="ABONO_FALTA">Abono Integral do Dia (Atestado / Falta Justificada)</option>
+          </select>
+        </div>
+
+        <div x-show="categoriaTrat === 'INCLUSAO_BATIDA'" class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo</label>
+            <select name="tipo_marcacao" class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+              {% for cod, lbl in tipos_marcacao %}
+              <option value="{{ cod }}">{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Horário (HH:MM)</label>
+            <input type="time" name="hora_ajustada" :required="categoriaTrat === 'INCLUSAO_BATIDA'"
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Motivo Legal / Observação AEJ *</label>
+          <textarea name="motivo" rows="2" required minlength="5"
+                    placeholder="Ex: Esquecimento justificado pelo colaborador / Atestado CID..."
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="modalTratamento = false"
+                  class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Cancelar</button>
+          <button type="submit"
+                  class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+            Registrar Tratamento
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

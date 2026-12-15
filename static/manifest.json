@@ -1,0 +1,20 @@
+{
+  "name": "PontoLegal REP-P Enterprise",
+  "short_name": "Ponto REP-P",
+  "description": "Sistema de Registro Eletrônico de Ponto via Programa (Portaria MTP nº 671/2021)",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#059669",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/static/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

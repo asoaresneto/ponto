@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Central de Ajustes & Auditoria • {{ software_nome }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+  <!-- Verificador de Integridade da Cadeia NSR + SHA-256 -->
+  <div class="bg-slate-900 text-white rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-md">
+    <div class="flex items-start gap-3.5">
+      <div class="w-11 h-11 rounded-xl {{ 'bg-emerald-500/20 text-emerald-400' if integridade.integro else 'bg-rose-500/20 text-rose-400' }} flex items-center justify-center shrink-0">
+        <i data-lucide="{{ 'shield-check' if integridade.integro else 'shield-alert' }}" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h1 class="text-base font-bold">
+          {{ 'Integridade Criptográfica REP-P Verificada' if integridade.integro else 'Inconsistência Detectada na Cadeia NSR!' }}
+        </h1>
+        <p class="text-xs text-slate-400 mt-0.5">
+          {{ integridade.total_registros }} marcações originais auditadas • Último NSR: <span class="font-mono text-white">{{ "%09d"|format(integridade.ultimo_nsr) }}</span>
+        </p>
+        <p class="text-[11px] font-mono text-slate-500 mt-1 break-all">Último Hash: {{ integridade.ultimo_hash }}</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fila de Aprovações Pendentes -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Fila de Solicitações de Ajuste e Abonos ({{ pendentes|length }})</h2>
+        <p class="text-xs text-slate-500">Ao aprovar, um registro de tratamento AEJ é vinculado sem alterar a batida original</p>
+      </div>
+    </div>
+
+    {% if pendentes %}
+    <div class="divide-y divide-slate-200">
+      {% for p in pendentes %}
+      <div class="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="space-y-1 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-slate-900">{{ p.usuario_nome }}</span>
+            <span class="font-mono text-slate-400">({{ formatar_cpf(p.usuario_cpf) }})</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
+              {{ 'Inclusão de Batida' if p.categoria == 'INCLUSAO_BATIDA' else 'Abono / Atestado' }}
+            </span>
+          </div>
+          <p class="text-slate-700">
+            <strong>Data Ocorrência:</strong> <span class="font-mono">{{ p.data_referencia }}</span>
+            {% if p.hora_ajustada %}
+              • <strong>Horário Solicitado:</strong> <span class="font-mono font-bold text-emerald-700">{{ p.hora_ajustada }}</span>
+              ({{ mapa_label_tipo.get(p.tipo_marcacao, p.tipo_marcacao) }})
+            {% endif %}
+            {% if p.minutos_abonados %}
+              • <strong>Tempo Abono:</strong> {{ formatar_minutos(p.minutos_abonados) }}
+            {% endif %}
+          </p>
+          <p class="text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mt-1">
+            <strong>Justificativa do Colaborador:</strong> {{ p.motivo }}
+          </p>
+          {% if p.anexo %}
+          <p class="pt-1">
+            <a href="{{ url_for('ver_anexo', filename=p.anexo) }}" target="_blank"
+               class="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline">
+              <i data-lucide="paperclip" class="w-3.5 h-3.5"></i> Visualizar Atestado / Comprovante Anexado
+            </a>
+          </p>
+          {% endif %}
+        </div>
+
+        <form method="POST" action="{{ url_for('admin_ajustes') }}" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="ajuste_id" value="{{ p._id }}" />
+          <input type="text" name="parecer_rh" placeholder="Parecer / observação RH..."
+                 class="rounded-xl border border-slate-300 px-3 py-2 text-xs min-w-[200px]" />
+          <button type="submit" name="decisao" value="APROVADO"
+                  class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+            Aprovar (AEJ)
+          </button>
+          <button type="submit" name="decisao" value="REJEITADO"
+                  class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+            Rejeitar
+          </button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="p-8 text-center text-xs text-slate-400">
+      Nenhuma solicitação de ajuste ou abono pendente de avaliação.
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Histórico de Tratamentos Avaliados + Trilha de Auditoria Completa -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Histórico de Ajustes -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200">
+        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Histórico de Tratamentos (AEJ)</h3>
+      </div>
+      <div class="divide-y divide-slate-100 max-h-96 overflow-y-auto text-xs">
+        {% for h in historico_ajustes %}
+        <div class="p-4 space-y-1">
+          <div class="flex items-center justify-between">
+            <strong class="text-slate-900">{{ h.usuario_nome }} • <span class="font-mono">{{ h.data_referencia }}</span></strong>
+            <span class="px-2 py-0.5 rounded-full font-bold {{ 'bg-emerald-100 text-emerald-800' if h.status == 'APROVADO' else 'bg-rose-100 text-rose-800' }}">
+              {{ h.status }}
+            </span>
+          </div>
+          <p class="text-slate-600">{{ h.categoria }} {{ '(' ~ h.hora_ajustada ~ ')' if h.hora_ajustada else '' }} — {{ h.motivo }}</p>
+          <p class="text-[11px] text-slate-400">
+            Avaliado por <strong>{{ h.avaliado_por_nome }}</strong>
+            {% if h.avaliado_em %} em {{ h.avaliado_em.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+            • Parecer: {{ h.parecer_rh }}
+          </p>
+        </div>
+        {% else %}
+        <p class="p-6 text-center text-slate-400">Nenhum tratamento avaliado ainda.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Trilha de Auditoria Completa -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200">
+        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Trilha de Auditoria Imutável (Audit Logs)</h3>
+      </div>
+      <div class="divide-y divide-slate-100 max-h-96 overflow-y-auto text-xs">
+        {% for log in logs_auditoria %}
+        <div class="p-3.5 space-y-0.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">{{ log.acao }}</span>
+            <span class="font-mono text-[11px] text-slate-400">{{ log.criado_em.strftime('%d/%m/%Y %H:%M:%S') }}</span>
+          </div>
+          <p class="text-slate-700 pt-1">{{ log.detalhes }}</p>
+          <p class="text-[11px] text-slate-400">Operador: {{ log.usuario_nome }} • IP: {{ log.ip or '-' }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

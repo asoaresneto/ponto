@@ -1,0 +1,27 @@
+# Variáveis de ambiente e segredos
+.env
+.env.*
+!.env.example
+
+# Ambientes virtuais Python e bytecode
+venv/
+.venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Logs e uploads locais
+*.log
+uploads/*
+!uploads/.gitkeep
+
+# Exports temporários locais (AFD / AEJ / PDFs gerados em disco)
+exports/
+tmp/
+AFD_*.txt
+AEJ_*.csv
+AEJ_*.txt
+espelho_*.pdf
+comprovante_*.pdf

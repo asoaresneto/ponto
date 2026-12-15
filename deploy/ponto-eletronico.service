@@ -1,0 +1,38 @@
+[Unit]
+Description=PontoLegal REP-P Enterprise (Flask + Gunicorn + MongoDB 8.x)
+After=network.target mongod.service
+Requires=mongod.service
+
+[Service]
+Type=notify
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/ponto-eletronico
+EnvironmentFile=/opt/ponto-eletronico/.env
+Environment="PATH=/opt/ponto-eletronico/venv/bin"
+
+# 1 worker com 4 threads garante serialização limpa em memória além da atomicidade MongoDB no NSR,
+# podendo escalar workers com segurança graças ao find_one_and_update atômico e índice unique (empresa_id, nsr).
+ExecStart=/opt/ponto-eletronico/venv/bin/gunicorn \
+    --workers 2 \
+    --threads 4 \
+    --bind 127.0.0.1:8006 \
+    --timeout 60 \
+    --access-logfile /var/log/ponto-eletronico-access.log \
+    --error-logfile /var/log/ponto-eletronico-error.log \
+    app:app
+
+ExecReload=/bin/kill -s HUP $MAINPID
+KillMode=mixed
+TimeoutStopSec=15
+Restart=always
+RestartSec=3
+
+# Hardening de Segurança na VM Ubuntu (srv2079008)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/ponto-eletronico/uploads /var/log
+
+[Install]
+WantedBy=multi-user.target

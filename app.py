@@ -1,0 +1,1062 @@
+import calendar
+import hashlib
+import os
+import secrets
+from datetime import date, datetime
+from functools import wraps
+
+from bson import ObjectId
+from flask import (
+    Flask,
+    Response,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
+from flask_login import (
+    LoginManager,
+    UserMixin,
+    current_user,
+    login_required,
+    login_user,
+    logout_user,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+from config import Config, now_sp
+from database import clean_digits, get_db, init_db
+from services.audit_service import registrar_auditoria
+from services.clt_engine import apurar_espelho_mensal, formatar_minutos
+from services.export_service import (
+    exportar_aej_csv,
+    exportar_afd_portaria671,
+    formatar_cnpj,
+    formatar_cpf,
+)
+from services.nsr_service import (
+    MAPA_LABEL_TIPO,
+    TIPOS_MARCACAO,
+    obter_data_referencia_batida,
+    registrar_ponto_oficial,
+    sugerir_proximo_tipo,
+    verificar_integridade_cadeia,
+)
+from services.pdf_service import gerar_pdf_comprovante, gerar_pdf_espelho_mensal
+
+EXTENSOES_ATESTADO_PERMITIDAS = {"pdf", "png", "jpg", "jpeg", "webp"}
+
+
+class UsuarioLogado(UserMixin):
+    def __init__(self, doc: dict):
+        self.doc = doc
+        self.id = str(doc["_id"])
+        self._id = doc["_id"]
+        self.nome = doc.get("nome", "")
+        self.cpf = doc.get("cpf", "")
+        self.email = doc.get("email", "")
+        self.perfil = doc.get("perfil", "colaborador")
+        self.empresa_id = doc.get("empresa_id")
+        self.cargo = doc.get("cargo", "")
+        self.ativo = bool(doc.get("ativo", True))
+
+    @property
+    def is_active(self) -> bool:
+        return self.ativo
+
+    @property
+    def is_admin(self) -> bool:
+        return self.perfil == "admin"
+
+
+def obter_ip_real() -> str:
+    xff = request.headers.get("X-Forwarded-For", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.headers.get("X-Real-IP") or request.remote_addr or "127.0.0.1"
+
+
+def admin_required(f):
+    @wraps(f)
+    @login_required
+    def decorated(*args, **kwargs):
+        if not current_user.is_admin:
+            flash("Acesso restrito a gestores / administradores de RH.", "erro")
+            return redirect(url_for("painel_colaborador"))
+        return f(*args, **kwargs)
+
+    return decorated
+
+
+def create_app() -> Flask:
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
+
+    # Inicializa MongoDB, índices e seed do primeiro boot
+    init_db()
+
+    login_manager = LoginManager()
+    login_manager.login_view = "login"
+    login_manager.login_message = "Faça login para acessar o sistema de ponto."
+    login_manager.login_message_category = "info"
+    login_manager.init_app(app)
+
+    @login_manager.user_loader
+    def load_user(user_id: str):
+        try:
+            doc = get_db().usuarios.find_one({"_id": ObjectId(user_id)})
+            if doc and doc.get("ativo", True):
+                return UsuarioLogado(doc)
+        except Exception:
+            return None
+        return None
+
+    # Token CSRF simples e seguro baseado em sessão para formulários POST/JSON
+    @app.before_request
+    def garantir_csrf():
+        if "csrf_token" not in session:
+            session["csrf_token"] = secrets.token_hex(24)
+        if request.method == "POST":
+            token_enviado = (
+                request.form.get("csrf_token")
+                or request.headers.get("X-CSRF-Token")
+                or (request.get_json(silent=True) or {}).get("csrf_token")
+            )
+            if not token_enviado or token_enviado != session.get("csrf_token"):
+                if request.path.startswith("/api/"):
+                    return jsonify({"ok": False, "erro": "Sessão expirada ou token CSRF inválido. Recarregue a página."}), 403
+                flash("Sessão expirada. Tente novamente.", "erro")
+                return redirect(request.referrer or url_for("login"))
+
+    @app.context_processor
+    def utilitarios_template():
+        agora = now_sp()
+        pendentes_count = 0
+        if current_user.is_authenticated and current_user.is_admin:
+            pendentes_count = get_db().ajustes_ponto.count_documents(
+                {"empresa_id": current_user.empresa_id, "status": "PENDENTE"}
+            )
+        return {
+            "csrf_token": session.get("csrf_token", ""),
+            "formatar_cpf": formatar_cpf,
+            "formatar_cnpj": formatar_cnpj,
+            "formatar_minutos": formatar_minutos,
+            "agora_servidor": agora,
+            "software_nome": Config.REP_SOFTWARE_NOME,
+            "software_versao": Config.REP_SOFTWARE_VERSAO,
+            "inpi_registro": Config.REP_INPI_REGISTRO,
+            "ajustes_pendentes_nav": pendentes_count,
+        }
+
+    # =========================================================================
+    # PWA ROOT FILES & HEALTHCHECK
+    # =========================================================================
+    @app.route("/sw.js")
+    def service_worker():
+        resp = send_from_directory(app.static_folder, "sw.js")
+        resp.headers["Content-Type"] = "application/javascript"
+        resp.headers["Service-Worker-Allowed"] = "/"
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    @app.route("/manifest.json")
+    def pwa_manifest():
+        return send_from_directory(app.static_folder, "manifest.json")
+
+    @app.route("/api/relogio")
+    def api_relogio():
+        """Retorna timestamp exato do servidor (America/Sao_Paulo) para sincronismo do relógio digital."""
+        agora = now_sp()
+        return jsonify(
+            {
+                "ok": True,
+                "epoch_ms": int(agora.timestamp() * 1000),
+                "hora": agora.strftime("%H:%M:%S"),
+                "data_br": agora.strftime("%d/%m/%Y"),
+                "timezone": Config.TIMEZONE_NAME,
+            }
+        )
+
+    @app.route("/health")
+    def healthcheck():
+        get_db().command("ping")
+        return jsonify(
+            {
+                "status": "healthy",
+                "service": Config.REP_SOFTWARE_NOME,
+                "timezone": Config.TIMEZONE_NAME,
+                "server_time": now_sp().isoformat(),
+            }
+        )
+
+    # =========================================================================
+    # AUTENTICAÇÃO
+    # =========================================================================
+    @app.route("/")
+    def index():
+        if not current_user.is_authenticated:
+            return redirect(url_for("login"))
+        if current_user.is_admin:
+            return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("painel_colaborador"))
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if current_user.is_authenticated:
+            return redirect(url_for("index"))
+
+        if request.method == "POST":
+            identificador = (request.form.get("identificador") or "").strip()
+            senha = request.form.get("senha") or ""
+            db = get_db()
+
+            if "@" in identificador:
+                usuario_doc = db.usuarios.find_one({"email": identificador.lower()})
+            else:
+                cpf_limpo = clean_digits(identificador)
+                usuario_doc = db.usuarios.find_one({"cpf": cpf_limpo})
+
+            if (
+                not usuario_doc
+                or not check_password_hash(usuario_doc.get("senha_hash", ""), senha)
+            ):
+                registrar_auditoria(
+                    entidade="autenticacao",
+                    acao="LOGIN_FALHA",
+                    detalhes=f"Tentativa inválida para identificador '{identificador}'.",
+                    ip=obter_ip_real(),
+                )
+                flash("CPF/E-mail ou senha incorretos.", "erro")
+                return render_template("login.html"), 401
+
+            if not usuario_doc.get("ativo", True):
+                flash("Seu cadastro está inativo. Contate o RH.", "erro")
+                return render_template("login.html"), 403
+
+            user_obj = UsuarioLogado(usuario_doc)
+            login_user(user_obj, remember=bool(request.form.get("lembrar")))
+            registrar_auditoria(
+                entidade="autenticacao",
+                acao="LOGIN_SUCESSO",
+                detalhes=f"Login realizado ({user_obj.perfil}).",
+                usuario=usuario_doc,
+                ip=obter_ip_real(),
+            )
+
+            if user_obj.is_admin:
+                return redirect(url_for("admin_dashboard"))
+            return redirect(url_for("painel_colaborador"))
+
+        return render_template("login.html")
+
+    @app.route("/logout", methods=["POST", "GET"])
+    @login_required
+    def logout():
+        registrar_auditoria(
+            entidade="autenticacao",
+            acao="LOGOUT",
+            detalhes="Sessão encerrada pelo usuário.",
+            usuario=current_user.doc,
+            ip=obter_ip_real(),
+        )
+        logout_user()
+        flash("Você saiu do sistema com segurança.", "sucesso")
+        return redirect(url_for("login"))
+
+    # =========================================================================
+    # ÁREA DO COLABORADOR (MOBILE-FIRST / PWA)
+    # =========================================================================
+    @app.route("/colaborador")
+    @login_required
+    def painel_colaborador():
+        db = get_db()
+        agora = now_sp()
+        ano = int(request.args.get("ano", agora.year))
+        mes = int(request.args.get("mes", agora.month))
+
+        escala = (
+            db.escalas.find_one({"_id": current_user.doc.get("escala_id")})
+            if current_user.doc.get("escala_id")
+            else None
+        )
+        data_ref_atual = obter_data_referencia_batida(current_user.doc, escala, agora)
+
+        batidas_hoje = list(
+            db.marcacoes_ponto.find(
+                {"usuario_id": current_user._id, "data_referencia": data_ref_atual}
+            ).sort("data_hora", 1)
+        )
+        ajustes_inc_hoje = list(
+            db.ajustes_ponto.find(
+                {
+                    "usuario_id": current_user._id,
+                    "data_referencia": data_ref_atual,
+                    "status": "APROVADO",
+                    "categoria": "INCLUSAO_BATIDA",
+                }
+            )
+        )
+        prox_codigo, prox_label = sugerir_proximo_tipo(batidas_hoje + ajustes_inc_hoje)
+
+        espelho = apurar_espelho_mensal(current_user._id, ano, mes)
+
+        meus_ajustes = list(
+            db.ajustes_ponto.find({"usuario_id": current_user._id})
+            .sort("criado_em", -1)
+            .limit(15)
+        )
+
+        return render_template(
+            "colaborador.html",
+            batidas_hoje=batidas_hoje,
+            data_ref_atual=data_ref_atual,
+            prox_codigo=prox_codigo,
+            prox_label=prox_label,
+            tipos_marcacao=TIPOS_MARCACAO,
+            espelho=espelho,
+            meus_ajustes=meus_ajustes,
+            ano_sel=ano,
+            mes_sel=mes,
+        )
+
+    @app.route("/api/ponto/bater", methods=["POST"])
+    @login_required
+    def api_bater_ponto():
+        dados = request.get_json(silent=True) or request.form.to_dict()
+        tipo_solicitado = dados.get("tipo") or None
+        lat = dados.get("latitude")
+        lng = dados.get("longitude")
+        acc = dados.get("accuracy")
+
+        try:
+            lat_f = float(lat) if lat not in (None, "") else None
+            lng_f = float(lng) if lng not in (None, "") else None
+            acc_f = float(acc) if acc not in (None, "") else None
+        except (TypeError, ValueError):
+            lat_f = lng_f = acc_f = None
+
+        try:
+            doc = registrar_ponto_oficial(
+                usuario=current_user.doc,
+                tipo_solicitado=tipo_solicitado,
+                ip=obter_ip_real(),
+                user_agent=request.headers.get("User-Agent", ""),
+                latitude=lat_f,
+                longitude=lng_f,
+                precisao_metros=acc_f,
+            )
+        except ValueError as exc:
+            return jsonify({"ok": False, "erro": str(exc)}), 400
+
+        return jsonify(
+            {
+                "ok": True,
+                "mensagem": f"Ponto registrado com sucesso! ({doc['tipo_label']} às {doc['hora_formatada']})",
+                "comprovante": {
+                    "id": str(doc["_id"]),
+                    "nsr": f"{doc['nsr']:09d}",
+                    "empresa_razao": doc["empresa_razao"],
+                    "empresa_cnpj": formatar_cnpj(doc["empresa_cnpj"]),
+                    "empresa_cei_cno": doc.get("empresa_cei_cno") or "-",
+                    "usuario_nome": doc["usuario_nome"],
+                    "usuario_cpf": formatar_cpf(doc["usuario_cpf"]),
+                    "data": doc["data_formatada"],
+                    "hora": doc["hora_formatada"],
+                    "tipo_label": doc["tipo_label"],
+                    "hash_sha256": doc["hash_sha256"],
+                    "url_html": url_for("ver_comprovante", marcacao_id=str(doc["_id"])),
+                    "url_pdf": url_for(
+                        "baixar_comprovante_pdf", marcacao_id=str(doc["_id"])
+                    ),
+                },
+            }
+        )
+
+    @app.route("/comprovante/<marcacao_id>")
+    @login_required
+    def ver_comprovante(marcacao_id: str):
+        db = get_db()
+        try:
+            m = db.marcacoes_ponto.find_one({"_id": ObjectId(marcacao_id)})
+        except Exception:
+            abort(404)
+        if not m:
+            abort(404)
+        if not current_user.is_admin and m["usuario_id"] != current_user._id:
+            abort(403)
+        return render_template("comprovante.html", marcacao=m)
+
+    @app.route("/comprovante/<marcacao_id>/pdf")
+    @login_required
+    def baixar_comprovante_pdf(marcacao_id: str):
+        db = get_db()
+        try:
+            m = db.marcacoes_ponto.find_one({"_id": ObjectId(marcacao_id)})
+        except Exception:
+            abort(404)
+        if not m:
+            abort(404)
+        if not current_user.is_admin and m["usuario_id"] != current_user._id:
+            abort(403)
+
+        pdf_bytes = gerar_pdf_comprovante(m)
+        nome_arq = f"comprovante_ponto_NSR_{m['nsr']:09d}.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{nome_arq}"'},
+        )
+
+    @app.route("/colaborador/solicitar-ajuste", methods=["POST"])
+    @login_required
+    def solicitar_ajuste():
+        db = get_db()
+        data_ref = (request.form.get("data_referencia") or "").strip()
+        categoria = (request.form.get("categoria") or "INCLUSAO_BATIDA").strip()
+        tipo_marcacao = (request.form.get("tipo_marcacao") or "ENTRADA").strip()
+        hora_ajustada = (request.form.get("hora_ajustada") or "").strip()
+        minutos_abonados_raw = (request.form.get("minutos_abonados") or "").strip()
+        motivo = (request.form.get("motivo") or "").strip()
+
+        if not data_ref or len(motivo) < 5:
+            flash("Informe a data e uma justificativa detalhada (mínimo 5 caracteres).", "erro")
+            return redirect(url_for("painel_colaborador"))
+
+        if categoria == "INCLUSAO_BATIDA" and not hora_ajustada:
+            flash("Informe o horário da batida esquecida (HH:MM).", "erro")
+            return redirect(url_for("painel_colaborador"))
+
+        minutos_abonados = None
+        if categoria == "ABONO_FALTA" and minutos_abonados_raw:
+            try:
+                if ":" in minutos_abonados_raw:
+                    p = minutos_abonados_raw.split(":")
+                    minutos_abonados = int(p[0]) * 60 + int(p[1])
+                else:
+                    minutos_abonados = int(minutos_abonados_raw)
+            except ValueError:
+                minutos_abonados = None
+
+        # Upload opcional de atestado / comprovante
+        anexo_nome = None
+        arquivo = request.files.get("anexo")
+        if arquivo and arquivo.filename:
+            nome_seguro = secure_filename(arquivo.filename)
+            ext = nome_seguro.rsplit(".", 1)[-1].lower() if "." in nome_seguro else ""
+            if ext not in EXTENSOES_ATESTADO_PERMITIDAS:
+                flash("Formato de anexo inválido. Envie PDF, PNG, JPG ou WEBP.", "erro")
+                return redirect(url_for("painel_colaborador"))
+            anexo_nome = f"{current_user.id}_{int(now_sp().timestamp())}_{nome_seguro}"
+            arquivo.save(os.path.join(Config.UPLOAD_FOLDER, anexo_nome))
+
+        doc_ajuste = {
+            "empresa_id": current_user.empresa_id,
+            "usuario_id": current_user._id,
+            "usuario_nome": current_user.nome,
+            "usuario_cpf": current_user.cpf,
+            "data_referencia": data_ref,
+            "categoria": categoria,  # INCLUSAO_BATIDA | ABONO_FALTA | DESCONSIDERAR_BATIDA
+            "tipo_marcacao": tipo_marcacao if categoria == "INCLUSAO_BATIDA" else None,
+            "hora_ajustada": hora_ajustada if categoria == "INCLUSAO_BATIDA" else None,
+            "minutos_abonados": minutos_abonados,
+            "motivo": motivo,
+            "anexo": anexo_nome,
+            "status": "PENDENTE",
+            "criado_em": now_sp(),
+            "avaliado_por_id": None,
+            "avaliado_por_nome": None,
+            "avaliado_em": None,
+            "parecer_rh": None,
+        }
+        db.ajustes_ponto.insert_one(doc_ajuste)
+
+        registrar_auditoria(
+            entidade="ajustes_ponto",
+            acao="SOLICITACAO_AJUSTE",
+            detalhes=f"Solicitação ({categoria}) para {data_ref}: {motivo}",
+            usuario=current_user.doc,
+            ip=obter_ip_real(),
+        )
+        flash("Solicitação enviada ao RH para análise e aprovação.", "sucesso")
+        return redirect(url_for("painel_colaborador"))
+
+    @app.route("/uploads/<path:filename>")
+    @login_required
+    def ver_anexo(filename: str):
+        # Somente admin ou o próprio dono do anexo pode visualizar
+        if not current_user.is_admin and not filename.startswith(f"{current_user.id}_"):
+            abort(403)
+        return send_from_directory(Config.UPLOAD_FOLDER, filename)
+
+    @app.route("/espelho/assinar", methods=["POST"])
+    @login_required
+    def assinar_espelho():
+        db = get_db()
+        competencia = (request.form.get("competencia") or "").strip()
+        try:
+            ano, mes = [int(x) for x in competencia.split("-")]
+        except Exception:
+            flash("Competência inválida para assinatura.", "erro")
+            return redirect(request.referrer or url_for("painel_colaborador"))
+
+        espelho = apurar_espelho_mensal(current_user._id, ano, mes)
+        agora = now_sp()
+        payload = (
+            f"{current_user.cpf}|{competencia}|"
+            f"trab={espelho['totais']['min_trabalhados']}|"
+            f"saldo={espelho['totais']['saldo_banco_min']}|"
+            f"{agora.isoformat()}"
+        )
+        hash_aceite = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+        db.aceites_espelho.update_one(
+            {"usuario_id": current_user._id, "competencia": competencia},
+            {
+                "$set": {
+                    "usuario_id": current_user._id,
+                    "usuario_nome": current_user.nome,
+                    "usuario_cpf": current_user.cpf,
+                    "empresa_id": current_user.empresa_id,
+                    "competencia": competencia,
+                    "assinado_em": agora,
+                    "ip": obter_ip_real(),
+                    "user_agent": (request.headers.get("User-Agent") or "")[:250],
+                    "hash_aceite": hash_aceite,
+                    "resumo_totais": espelho["totais"],
+                }
+            },
+            upsert=True,
+        )
+
+        registrar_auditoria(
+            entidade="aceites_espelho",
+            acao="ASSINATURA_ELETRONICA_ESPELHO",
+            detalhes=f"Aceite eletrônico do espelho {competencia} registrado (Hash {hash_aceite[:16]}...).",
+            usuario=current_user.doc,
+            ip=obter_ip_real(),
+        )
+        flash(f"Espelho de ponto ({competencia}) assinado eletronicamente com sucesso!", "sucesso")
+        return redirect(request.referrer or url_for("painel_colaborador", ano=ano, mes=mes))
+
+    @app.route("/colaborador/espelho/pdf")
+    @login_required
+    def meu_espelho_pdf():
+        agora = now_sp()
+        ano = int(request.args.get("ano", agora.year))
+        mes = int(request.args.get("mes", agora.month))
+        espelho = apurar_espelho_mensal(current_user._id, ano, mes)
+        pdf_bytes = gerar_pdf_espelho_mensal(espelho)
+        nome = f"espelho_ponto_{espelho['competencia']}_{current_user.cpf}.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{nome}"'},
+        )
+
+    # =========================================================================
+    # ÁREA ADMINISTRATIVA (DASHBOARD, COLABORADORES, ESPELHO, AJUSTES, AUDITORIA)
+    # =========================================================================
+    @app.route("/admin")
+    @admin_required
+    def admin_dashboard():
+        db = get_db()
+        agora = now_sp()
+        hoje_str = agora.strftime("%Y-%m-%d")
+        hora_atual_min = agora.hour * 60 + agora.minute
+
+        empresa = db.empresas.find_one({"_id": current_user.empresa_id})
+        colaboradores = list(
+            db.usuarios.find(
+                {"empresa_id": current_user.empresa_id, "ativo": True}
+            ).sort("nome", 1)
+        )
+        escalas_map = {e["_id"]: e for e in db.escalas.find({})}
+
+        batidas_hoje = list(
+            db.marcacoes_ponto.find(
+                {"empresa_id": current_user.empresa_id, "data_referencia": hoje_str}
+            ).sort("data_hora", 1)
+        )
+        por_usuario: dict[ObjectId, list[dict]] = {}
+        for b in batidas_hoje:
+            por_usuario.setdefault(b["usuario_id"], []).append(b)
+
+        trabalhando_agora = []
+        em_intervalo = []
+        encerraram_jornada = []
+        ausentes_atrasados = []
+
+        for col in colaboradores:
+            b_col = por_usuario.get(col["_id"], [])
+            esc = escalas_map.get(col.get("escala_id"))
+            dia_cfg = (esc.get("dias", {}).get(str(agora.weekday()), {}) if esc else {})
+
+            if b_col:
+                ultima = b_col[-1]
+                tp = ultima.get("tipo")
+                item = {
+                    "usuario": col,
+                    "ultima_batida": ultima["hora_formatada"],
+                    "qtd_batidas": len(b_col),
+                    "escala_nome": esc["nome"] if esc else "44h Padrão",
+                }
+                if tp in ("ENTRADA", "FIM_INTERVALO"):
+                    trabalhando_agora.append(item)
+                elif tp == "INICIO_INTERVALO":
+                    em_intervalo.append(item)
+                else:
+                    encerraram_jornada.append(item)
+            else:
+                # Verifica se deveria estar trabalhando hoje e se já passou da tolerância de 5 min da entrada
+                horarios = dia_cfg.get("horarios", []) if dia_cfg.get("ativo") else []
+                atrasado = False
+                entrada_prev = "-"
+                if horarios:
+                    entrada_prev = horarios[0]
+                    p = entrada_prev.split(":")
+                    min_ent = int(p[0]) * 60 + int(p[1])
+                    if hora_atual_min > (min_ent + 5):
+                        atrasado = True
+                if horarios:
+                    ausentes_atrasados.append(
+                        {
+                            "usuario": col,
+                            "entrada_prevista": entrada_prev,
+                            "atrasado": atrasado,
+                            "escala_nome": esc["nome"] if esc else "44h Padrão",
+                        }
+                    )
+
+        ajustes_pendentes = db.ajustes_ponto.count_documents(
+            {"empresa_id": current_user.empresa_id, "status": "PENDENTE"}
+        )
+        ultimas_marcacoes = list(
+            db.marcacoes_ponto.find({"empresa_id": current_user.empresa_id})
+            .sort("nsr", -1)
+            .limit(10)
+        )
+        integridade = verificar_integridade_cadeia(current_user.empresa_id)
+
+        return render_template(
+            "admin_dashboard.html",
+            empresa=empresa,
+            total_ativos=len(colaboradores),
+            trabalhando_agora=trabalhando_agora,
+            em_intervalo=em_intervalo,
+            encerraram_jornada=encerraram_jornada,
+            ausentes_atrasados=ausentes_atrasados,
+            ajustes_pendentes=ajustes_pendentes,
+            ultimas_marcacoes=ultimas_marcacoes,
+            integridade=integridade,
+        )
+
+    @app.route("/admin/colaboradores", methods=["GET", "POST"])
+    @admin_required
+    def admin_colaboradores():
+        db = get_db()
+        if request.method == "POST":
+            acao_form = request.form.get("acao_form", "salvar_colaborador")
+
+            if acao_form == "salvar_empresa":
+                razao = (request.form.get("razao_social") or "").strip()
+                cnpj = clean_digits(request.form.get("cnpj"))
+                cei_cno = clean_digits(request.form.get("cei_cno"))
+                endereco = (request.form.get("endereco") or "").strip()
+                if not razao or len(cnpj) != 14:
+                    flash("Razão Social e CNPJ válido (14 dígitos) são obrigatórios.", "erro")
+                else:
+                    db.empresas.update_one(
+                        {"_id": current_user.empresa_id},
+                        {
+                            "$set": {
+                                "razao_social": razao,
+                                "cnpj": cnpj,
+                                "cei_cno": cei_cno,
+                                "endereco": endereco,
+                            }
+                        },
+                    )
+                    registrar_auditoria(
+                        entidade="empresas",
+                        acao="ATUALIZAR_EMPRESA",
+                        detalhes=f"Dados cadastrais da empresa {razao} ({cnpj}) atualizados.",
+                        usuario=current_user.doc,
+                        ip=obter_ip_real(),
+                    )
+                    flash("Dados do empregador atualizados com sucesso.", "sucesso")
+                return redirect(url_for("admin_colaboradores"))
+
+            if acao_form == "criar_feriado":
+                dt_f = (request.form.get("data_feriado") or "").strip()
+                desc_f = (request.form.get("descricao_feriado") or "").strip()
+                if dt_f and desc_f:
+                    db.feriados.update_one(
+                        {"data": dt_f, "empresa_id": current_user.empresa_id},
+                        {
+                            "$set": {
+                                "data": dt_f,
+                                "descricao": desc_f,
+                                "empresa_id": current_user.empresa_id,
+                                "criado_em": now_sp(),
+                            }
+                        },
+                        upsert=True,
+                    )
+                    flash(f"Feriado {dt_f} ({desc_f}) cadastrado.", "sucesso")
+                return redirect(url_for("admin_colaboradores"))
+
+            # Criar ou editar colaborador
+            usuario_id = (request.form.get("usuario_id") or "").strip()
+            nome = (request.form.get("nome") or "").strip()
+            cpf = clean_digits(request.form.get("cpf"))
+            pis_nis = clean_digits(request.form.get("pis_nis"))
+            email = (request.form.get("email") or "").strip().lower()
+            cargo = (request.form.get("cargo") or "").strip()
+            departamento = (request.form.get("departamento") or "").strip()
+            matricula = (request.form.get("matricula") or "").strip()
+            data_admissao = (request.form.get("data_admissao") or "").strip()
+            perfil = request.form.get("perfil", "colaborador")
+            if perfil not in ("admin", "colaborador"):
+                perfil = "colaborador"
+            escala_id_str = request.form.get("escala_id")
+            escala_oid = ObjectId(escala_id_str) if escala_id_str else None
+            banco_horas_ativo = request.form.get("banco_horas_ativo") == "on"
+            ativo = request.form.get("ativo") == "on"
+            senha = request.form.get("senha") or ""
+
+            if not nome or len(cpf) != 11:
+                flash("Nome completo e CPF com 11 dígitos são obrigatórios.", "erro")
+                return redirect(url_for("admin_colaboradores"))
+
+            campos = {
+                "nome": nome,
+                "cpf": cpf,
+                "pis_nis": pis_nis,
+                "email": email or None,
+                "cargo": cargo,
+                "departamento": departamento,
+                "matricula": matricula,
+                "data_admissao": data_admissao,
+                "perfil": perfil,
+                "escala_id": escala_oid,
+                "banco_horas_ativo": banco_horas_ativo,
+                "ativo": ativo,
+                "empresa_id": current_user.empresa_id,
+            }
+
+            try:
+                if usuario_id:
+                    if senha:
+                        campos["senha_hash"] = generate_password_hash(senha)
+                    db.usuarios.update_one(
+                        {"_id": ObjectId(usuario_id), "empresa_id": current_user.empresa_id},
+                        {"$set": campos},
+                    )
+                    registrar_auditoria(
+                        entidade="usuarios",
+                        acao="EDITAR_COLABORADOR",
+                        detalhes=f"Cadastro de {nome} (CPF {cpf}) atualizado.",
+                        usuario=current_user.doc,
+                        ip=obter_ip_real(),
+                    )
+                    flash(f"Colaborador {nome} atualizado com sucesso.", "sucesso")
+                else:
+                    if len(senha) < 6:
+                        flash("Defina uma senha inicial com pelo menos 6 caracteres.", "erro")
+                        return redirect(url_for("admin_colaboradores"))
+                    campos["senha_hash"] = generate_password_hash(senha)
+                    campos["criado_em"] = now_sp()
+                    db.usuarios.insert_one(campos)
+                    registrar_auditoria(
+                        entidade="usuarios",
+                        acao="CRIAR_COLABORADOR",
+                        detalhes=f"Novo colaborador {nome} (CPF {cpf}, perfil {perfil}) cadastrado.",
+                        usuario=current_user.doc,
+                        ip=obter_ip_real(),
+                    )
+                    flash(f"Colaborador {nome} cadastrado com sucesso!", "sucesso")
+            except Exception as exc:
+                flash(f"Erro ao salvar colaborador (verifique CPF/E-mail duplicado): {exc}", "erro")
+
+            return redirect(url_for("admin_colaboradores"))
+
+        empresa = db.empresas.find_one({"_id": current_user.empresa_id})
+        escalas = list(db.escalas.find({}).sort("nome", 1))
+        escalas_map = {str(e["_id"]): e["nome"] for e in escalas}
+        colaboradores = list(
+            db.usuarios.find({"empresa_id": current_user.empresa_id}).sort("nome", 1)
+        )
+        feriados = list(
+            db.feriados.find(
+                {"$or": [{"empresa_id": None}, {"empresa_id": current_user.empresa_id}]}
+            ).sort("data", 1)
+        )
+
+        return render_template(
+            "admin_colaboradores.html",
+            empresa=empresa,
+            escalas=escalas,
+            escalas_map=escalas_map,
+            colaboradores=colaboradores,
+            feriados=feriados,
+        )
+
+    @app.route("/admin/espelho")
+    @admin_required
+    def admin_espelho():
+        db = get_db()
+        agora = now_sp()
+        ano = int(request.args.get("ano", agora.year))
+        mes = int(request.args.get("mes", agora.month))
+        colaboradores = list(
+            db.usuarios.find({"empresa_id": current_user.empresa_id}).sort("nome", 1)
+        )
+
+        usuario_id_sel = request.args.get("usuario_id")
+        if not usuario_id_sel and colaboradores:
+            usuario_id_sel = str(colaboradores[0]["_id"])
+
+        espelho = (
+            apurar_espelho_mensal(usuario_id_sel, ano, mes)
+            if usuario_id_sel
+            else None
+        )
+
+        return render_template(
+            "admin_espelho.html",
+            colaboradores=colaboradores,
+            usuario_id_sel=usuario_id_sel,
+            ano_sel=ano,
+            mes_sel=mes,
+            espelho=espelho,
+            tipos_marcacao=TIPOS_MARCACAO,
+        )
+
+    @app.route("/admin/exportar/espelho-pdf")
+    @admin_required
+    def admin_exportar_espelho_pdf():
+        agora = now_sp()
+        usuario_id = request.args.get("usuario_id", current_user.id)
+        ano = int(request.args.get("ano", agora.year))
+        mes = int(request.args.get("mes", agora.month))
+
+        espelho = apurar_espelho_mensal(usuario_id, ano, mes)
+        pdf_bytes = gerar_pdf_espelho_mensal(espelho)
+
+        registrar_auditoria(
+            entidade="exportacao",
+            acao="EXPORTAR_ESPELHO_PDF",
+            detalhes=f"Exportação PDF Espelho {espelho['competencia']} de {espelho['usuario']['nome']}.",
+            usuario=current_user.doc,
+            ip=obter_ip_real(),
+        )
+        nome = f"espelho_{espelho['competencia']}_{espelho['usuario']['cpf']}.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{nome}"'},
+        )
+
+    @app.route("/admin/exportar/afd")
+    @admin_required
+    def admin_exportar_afd():
+        agora = now_sp()
+        ano = int(request.args.get("ano", agora.year))
+        mes = int(request.args.get("mes", agora.month))
+        todos = request.args.get("todos") == "1"
+        usuario_id_str = request.args.get("usuario_id")
+
+        ult_dia = calendar.monthrange(ano, mes)[1]
+        dt_ini = request.args.get("data_inicio") or f"{ano:04d}-{mes:02d}-01"
+        dt_fim = request.args.get("data_fim") or f"{ano:04d}-{mes:02d}-{ult_dia:02d}"
+
+        uid = (
+            ObjectId(usuario_id_str)
+            if (usuario_id_str and not todos)
+            else None
+        )
+        conteudo_afd = exportar_afd_portaria671(
+            empresa_id=current_user.empresa_id,
+            data_inicio=dt_ini,
+            data_fim=dt_fim,
+            usuario_id=uid,
+        )
+
+        registrar_auditoria(
+            entidade="exportacao",
+            acao="EXPORTAR_AFD_PORTARIA_671",
+            detalhes=f"Exportação AFD REP-P período {dt_ini} a {dt_fim}.",
+            usuario=current_user.doc,
+            ip=obter_ip_real(),
+        )
+        nome = f"AFD_REPP_671_{dt_ini}_a_{dt_fim}.txt"
+        return Response(
+            conteudo_afd.encode("utf-8"),
+            mimetype="text/plain; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{nome}"'},
+        )
+
+    @app.route("/admin/exportar/aej")
+    @admin_required
+    def admin_exportar_aej():
+        agora = now_sp()
+        ano = int(request.args.get("ano", agora.year))
+        mes = int(request.args.get("mes", agora.month))
+        todos = request.args.get("todos") == "1"
+        usuario_id_str = request.args.get("usuario_id")
+
+        uid = (
+            ObjectId(usuario_id_str)
+            if (usuario_id_str and not todos)
+            else None
+        )
+        conteudo_aej = exportar_aej_csv(
+            empresa_id=current_user.empresa_id,
+            ano=ano,
+            mes=mes,
+            usuario_id=uid,
+        )
+
+        registrar_auditoria(
+            entidade="exportacao",
+            acao="EXPORTAR_AEJ_PORTARIA_671",
+            detalhes=f"Exportação AEJ competência {ano:04d}-{mes:02d}.",
+            usuario=current_user.doc,
+            ip=obter_ip_real(),
+        )
+        nome = f"AEJ_TRATAMENTO_{ano:04d}_{mes:02d}.csv"
+        return Response(
+            "\ufeff" + conteudo_aej,  # BOM UTF-8 para abertura perfeita em Excel/sistemas fiscais
+            mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{nome}"'},
+        )
+
+    @app.route("/admin/ajustes", methods=["GET", "POST"])
+    @admin_required
+    def admin_ajustes():
+        db = get_db()
+
+        if request.method == "POST":
+            acao = request.form.get("acao")
+
+            # Lançamento direto de tratamento/abono pelo Admin (gera registro auditado em ajustes_ponto, sem tocar em marcacoes_ponto)
+            if acao == "lancamento_direto":
+                uid_alvo = ObjectId(request.form.get("usuario_id"))
+                usr_alvo = db.usuarios.find_one(
+                    {"_id": uid_alvo, "empresa_id": current_user.empresa_id}
+                )
+                if usr_alvo:
+                    data_ref = (request.form.get("data_referencia") or "").strip()
+                    categoria = (request.form.get("categoria") or "INCLUSAO_BATIDA").strip()
+                    tipo_marc = (request.form.get("tipo_marcacao") or "ENTRADA").strip()
+                    hora_aj = (request.form.get("hora_ajustada") or "").strip()
+                    motivo = (request.form.get("motivo") or "").strip()
+                    agora = now_sp()
+                    db.ajustes_ponto.insert_one(
+                        {
+                            "empresa_id": current_user.empresa_id,
+                            "usuario_id": usr_alvo["_id"],
+                            "usuario_nome": usr_alvo["nome"],
+                            "usuario_cpf": usr_alvo["cpf"],
+                            "data_referencia": data_ref,
+                            "categoria": categoria,
+                            "tipo_marcacao": tipo_marc if categoria == "INCLUSAO_BATIDA" else None,
+                            "hora_ajustada": hora_aj if categoria == "INCLUSAO_BATIDA" else None,
+                            "minutos_abonados": None,
+                            "motivo": motivo,
+                            "anexo": None,
+                            "status": "APROVADO",
+                            "criado_em": agora,
+                            "avaliado_por_id": current_user._id,
+                            "avaliado_por_nome": current_user.nome,
+                            "avaliado_em": agora,
+                            "parecer_rh": "Tratamento lançado diretamente pelo gestor de RH (conformidade AEJ).",
+                        }
+                    )
+                    registrar_auditoria(
+                        entidade="ajustes_ponto",
+                        acao="TRATAMENTO_DIRETO_RH",
+                        detalhes=f"Tratamento {categoria} em {data_ref} para {usr_alvo['nome']}: {motivo}",
+                        usuario=current_user.doc,
+                        ip=obter_ip_real(),
+                    )
+                    flash("Tratamento/ajuste registrado e auditado com sucesso.", "sucesso")
+                return redirect(request.referrer or url_for("admin_ajustes"))
+
+            # Aprovação ou Rejeição de solicitação do colaborador
+            ajuste_id = request.form.get("ajuste_id")
+            decisao = request.form.get("decisao")  # APROVADO | REJEITADO
+            parecer = (request.form.get("parecer_rh") or "").strip()
+
+            if ajuste_id and decisao in ("APROVADO", "REJEITADO"):
+                aj = db.ajustes_ponto.find_one(
+                    {"_id": ObjectId(ajuste_id), "empresa_id": current_user.empresa_id}
+                )
+                if aj and aj["status"] == "PENDENTE":
+                    agora = now_sp()
+                    db.ajustes_ponto.update_one(
+                        {"_id": aj["_id"]},
+                        {
+                            "$set": {
+                                "status": decisao,
+                                "avaliado_por_id": current_user._id,
+                                "avaliado_por_nome": current_user.nome,
+                                "avaliado_em": agora,
+                                "parecer_rh": parecer or ("Aprovado pelo RH" if decisao == "APROVADO" else "Indeferido pelo RH"),
+                            }
+                        },
+                    )
+                    registrar_auditoria(
+                        entidade="ajustes_ponto",
+                        acao=f"AJUSTE_{decisao}",
+                        detalhes=(
+                            f"Solicitação de {aj['usuario_nome']} ({aj['data_referencia']} - {aj['categoria']}) "
+                            f"foi marcada como {decisao}. Parecer: {parecer or '-'}"
+                        ),
+                        usuario=current_user.doc,
+                        ip=obter_ip_real(),
+                    )
+                    flash(f"Solicitação de {aj['usuario_nome']} {decisao.lower()} com sucesso.", "sucesso")
+
+            return redirect(url_for("admin_ajustes"))
+
+        pendentes = list(
+            db.ajustes_ponto.find(
+                {"empresa_id": current_user.empresa_id, "status": "PENDENTE"}
+            ).sort("criado_em", 1)
+        )
+        historico_ajustes = list(
+            db.ajustes_ponto.find(
+                {"empresa_id": current_user.empresa_id, "status": {"$ne": "PENDENTE"}}
+            )
+            .sort("avaliado_em", -1)
+            .limit(40)
+        )
+        logs_auditoria = list(
+            db.audit_logs.find({}).sort("criado_em", -1).limit(60)
+        )
+        integridade = verificar_integridade_cadeia(current_user.empresa_id)
+
+        return render_template(
+            "admin_ajustes.html",
+            pendentes=pendentes,
+            historico_ajustes=historico_ajustes,
+            logs_auditoria=logs_auditoria,
+            integridade=integridade,
+            mapa_label_tipo=MAPA_LABEL_TIPO,
+        )
+
+    return app
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(host=Config.HOST, port=Config.PORT, debug=Config.DEBUG)

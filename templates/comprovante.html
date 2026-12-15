@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Comprovante NSR {{ "%09d"|format(marcacao.nsr) }} • {{ software_nome }}{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 py-8">
+  <div class="mb-4 flex items-center justify-between no-print">
+    <a href="{{ request.referrer or url_for('painel_colaborador') }}"
+       class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i> Voltar
+    </a>
+    <div class="flex items-center gap-2">
+      <button onclick="window.print()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">
+        <i data-lucide="printer" class="w-4 h-4"></i> Imprimir
+      </button>
+      <a href="{{ url_for('baixar_comprovante_pdf', marcacao_id=marcacao._id) }}"
+         class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white shadow-sm">
+        <i data-lucide="download" class="w-4 h-4"></i> Baixar PDF Oficial
+      </a>
+    </div>
+  </div>
+
+  <!-- Recibo Oficial Portaria 671/2021 -->
+  <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-lg overflow-hidden">
+    <div class="bg-slate-900 text-white px-6 py-5 text-center border-b border-slate-800">
+      <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-semibold tracking-wide uppercase mb-2">
+        Portaria MTP nº 671/2021 • REP-P
+      </span>
+      <h1 class="text-base sm:text-lg font-bold tracking-tight">COMPROVANTE DE REGISTRO DE PONTO DO TRABALHADOR</h1>
+      <p class="text-xs text-slate-400 mt-1 font-mono">NSR: {{ "%09d"|format(marcacao.nsr) }} • INPI: {{ marcacao.inpi_registro or inpi_registro }}</p>
+    </div>
+
+    <div class="p-6 space-y-4 text-sm">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-dashed border-slate-200">
+        <div>
+          <span class="text-[11px] font-semibold uppercase text-slate-400 block">Empregador</span>
+          <p class="font-semibold text-slate-900">{{ marcacao.empresa_razao }}</p>
+        </div>
+        <div>
+          <span class="text-[11px] font-semibold uppercase text-slate-400 block">CNPJ / CEI-CNO</span>
+          <p class="font-mono text-slate-800">{{ formatar_cnpj(marcacao.empresa_cnpj) }}</p>
+          {% if marcacao.empresa_cei_cno %}
+          <p class="text-xs text-slate-500 font-mono">CEI/CNO: {{ marcacao.empresa_cei_cno }}</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-dashed border-slate-200">
+        <div>
+          <span class="text-[11px] font-semibold uppercase text-slate-400 block">Trabalhador(a)</span>
+          <p class="font-semibold text-slate-900">{{ marcacao.usuario_nome }}</p>
+        </div>
+        <div>
+          <span class="text-[11px] font-semibold uppercase text-slate-400 block">CPF</span>
+          <p class="font-mono text-slate-800">{{ formatar_cpf(marcacao.usuario_cpf) }}</p>
+        </div>
+      </div>
+
+      <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-semibold uppercase text-emerald-700 block">Data e Horário Oficial (Servidor)</span>
+          <p class="text-xl font-bold font-mono text-slate-900">{{ marcacao.data_formatada }} às {{ marcacao.hora_formatada }}</p>
+          <span class="text-[11px] text-slate-500">Fuso: America/Sao_Paulo (UTC-03:00)</span>
+        </div>
+        <div class="px-3.5 py-2 rounded-lg bg-emerald-600 text-white font-bold text-xs uppercase tracking-wider">
+          {{ marcacao.tipo_label }}
+        </div>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+        <span class="text-[11px] font-semibold uppercase text-slate-500 block">Código Hash SHA-256 de Autenticação (Encadeado)</span>
+        <p class="font-mono text-xs break-all text-slate-800 bg-white p-2.5 rounded-lg border border-slate-200 select-all">{{ marcacao.hash_sha256 }}</p>
+        <p class="text-[11px] text-slate-400 font-mono truncate">Hash Anterior: {{ marcacao.hash_anterior }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
