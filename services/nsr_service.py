@@ -6,6 +6,7 @@ from pymongo import ReturnDocument
 from config import Config, now_sp
 from database import get_db
 from services.audit_service import registrar_auditoria
+from services.geocoding import geocodificar_reverso, normalizar_geo_status
 
 # Lock em memória complementar à operação atômica por empresa no MongoDB
 # para serializar o encadeamento de hashes SHA-256 na mesma instância
@@ -92,6 +93,7 @@ def registrar_ponto_oficial(
     latitude: float | None = None,
     longitude: float | None = None,
     precisao_metros: float | None = None,
+    geo_status: str | None = None,
 ) -> dict:
     """
     Registra uma marcação de ponto oficial REP-P:
@@ -153,6 +155,23 @@ def registrar_ponto_oficial(
 
     iso_ts = dt_oficial.strftime("%Y-%m-%dT%H:%M:%S%z")
 
+    # Validação e geocodificação reversa FORA do lock de NSR para nunca bloquear a fila atômica
+    tem_coordenadas = (
+        latitude is not None
+        and longitude is not None
+        and -90.0 <= float(latitude) <= 90.0
+        and -180.0 <= float(longitude) <= 180.0
+    )
+    lat_val = float(latitude) if tem_coordenadas else None
+    lng_val = float(longitude) if tem_coordenadas else None
+    acc_val = (
+        round(float(precisao_metros), 1)
+        if (tem_coordenadas and precisao_metros is not None and float(precisao_metros) >= 0)
+        else None
+    )
+    status_geo_final = normalizar_geo_status(geo_status, tem_coordenadas)
+    endereco_aprox = geocodificar_reverso(lat_val, lng_val) if tem_coordenadas else None
+
     with _nsr_lock:
         # Incrementa NSR atomicamente na empresa
         emp_atualizada = db.empresas.find_one_and_update(
@@ -206,13 +225,20 @@ def registrar_ponto_oficial(
             "hash_sha256": hash_atual,
             "ip": ip,
             "user_agent": (user_agent or "")[:300],
+            "latitude": lat_val,
+            "longitude": lng_val,
+            "accuracy": acc_val,
+            "geo_status": status_geo_final,
+            "endereco_aproximado": endereco_aprox,
             "localizacao": (
                 {
-                    "latitude": float(latitude),
-                    "longitude": float(longitude),
-                    "precisao_m": float(precisao_metros) if precisao_metros is not None else None,
+                    "latitude": lat_val,
+                    "longitude": lng_val,
+                    "precisao_m": acc_val,
+                    "geo_status": status_geo_final,
+                    "endereco_aproximado": endereco_aprox,
                 }
-                if latitude is not None and longitude is not None
+                if tem_coordenadas
                 else None
             ),
             "inpi_registro": Config.REP_INPI_REGISTRO,
@@ -227,13 +253,25 @@ def registrar_ponto_oficial(
             {"$set": {"ultimo_hash": hash_atual}},
         )
 
+    detalhe_geo = (
+        f" | GPS: {endereco_aprox} (±{int(round(acc_val))}m)"
+        if (tem_coordenadas and acc_val is not None)
+        else (f" | GPS: {endereco_aprox}" if tem_coordenadas else f" | GPS: {status_geo_final}")
+    )
     registrar_auditoria(
         entidade="marcacoes_ponto",
         acao="REGISTRO_PONTO_REPP",
-        detalhes=f"Marcação NSR {novo_nsr:09d} ({documento['tipo_label']}) em {documento['data_formatada']} às {documento['hora_formatada']}.",
+        detalhes=f"Marcação NSR {novo_nsr:09d} ({documento['tipo_label']}) em {documento['data_formatada']} às {documento['hora_formatada']}{detalhe_geo}.",
         usuario=usuario,
         ip=ip,
-        metadados={"nsr": novo_nsr, "hash_sha256": hash_atual},
+        metadados={
+            "nsr": novo_nsr,
+            "hash_sha256": hash_atual,
+            "geo_status": status_geo_final,
+            "latitude": lat_val,
+            "longitude": lng_val,
+            "accuracy": acc_val,
+        },
     )
 
     return documento

@@ -72,6 +72,36 @@
         </div>
       </div>
 
+      {% set geo_c = extrair_geo(marcacao) %}
+      <div class="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold uppercase text-slate-400 block">Localização Geográfica da Marcação</span>
+          {% if geo_c.tem_coords %}
+          <button type="button"
+                  onclick='window.abrirMapaPonto({{ {
+                    "lat": geo_c.latitude,
+                    "lng": geo_c.longitude,
+                    "acc": geo_c.accuracy,
+                    "endereco": geo_c.endereco_aproximado,
+                    "titulo": marcacao.usuario_nome ~ " • " ~ marcacao.tipo_label,
+                    "subtitulo": "NSR " ~ ("%09d"|format(marcacao.nsr)) ~ " • " ~ marcacao.data_formatada ~ " " ~ marcacao.hora_formatada
+                  }|tojson }})'
+                  class="no-print inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-imceler-accentSoft hover:bg-imceler-accent text-imceler-primary text-xs font-bold transition">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Ver no mapa
+          </button>
+          {% endif %}
+        </div>
+        {% if geo_c.tem_coords %}
+        <p class="text-xs font-semibold text-imceler-primary">{{ geo_c.endereco_aproximado }}</p>
+        <p class="text-[11px] font-mono text-slate-500">
+          Lat: {{ "%.6f"|format(geo_c.latitude) }} • Lng: {{ "%.6f"|format(geo_c.longitude) }}
+          {% if geo_c.accuracy is not none %} • Precisão: ±{{ geo_c.accuracy|round|int }}m{% endif %}
+        </p>
+        {% else %}
+        <p class="text-xs text-slate-500">{{ geo_c.geo_status_label }} (<span class="font-mono">{{ geo_c.geo_status }}</span>)</p>
+        {% endif %}
+      </div>
+
       <div class="bg-imceler-light border border-slate-200 rounded-xl p-4 space-y-2">
         <span class="text-[11px] font-bold uppercase text-slate-500 block">Código Hash SHA-256 de Autenticação (Encadeado)</span>
         <p class="font-mono text-xs break-all text-slate-800 bg-white p-2.5 rounded-lg border border-slate-200 select-all">{{ marcacao.hash_sha256 }}</p>

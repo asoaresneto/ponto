@@ -34,6 +34,7 @@ from config import Config, now_sp
 from database import clean_digits, get_db, init_db
 from services.audit_service import registrar_auditoria
 from services.clt_engine import apurar_espelho_mensal, formatar_minutos
+from services.geocoding import extrair_info_geo_marcacao
 from services.export_service import (
     exportar_aej_csv,
     exportar_afd_portaria671,
@@ -148,6 +149,7 @@ def create_app() -> Flask:
             "formatar_cpf": formatar_cpf,
             "formatar_cnpj": formatar_cnpj,
             "formatar_minutos": formatar_minutos,
+            "extrair_geo": extrair_info_geo_marcacao,
             "agora_servidor": agora,
             "software_nome": Config.REP_SOFTWARE_NOME,
             "software_versao": Config.REP_SOFTWARE_VERSAO,
@@ -334,6 +336,7 @@ def create_app() -> Flask:
         lat = dados.get("latitude")
         lng = dados.get("longitude")
         acc = dados.get("accuracy")
+        geo_status_req = (dados.get("geo_status") or "").strip() or None
 
         try:
             lat_f = float(lat) if lat not in (None, "") else None
@@ -351,10 +354,12 @@ def create_app() -> Flask:
                 latitude=lat_f,
                 longitude=lng_f,
                 precisao_metros=acc_f,
+                geo_status=geo_status_req,
             )
         except ValueError as exc:
             return jsonify({"ok": False, "erro": str(exc)}), 400
 
+        geo_doc = extrair_info_geo_marcacao(doc)
         return jsonify(
             {
                 "ok": True,
@@ -371,6 +376,13 @@ def create_app() -> Flask:
                     "hora": doc["hora_formatada"],
                     "tipo_label": doc["tipo_label"],
                     "hash_sha256": doc["hash_sha256"],
+                    "tem_coords": geo_doc["tem_coords"],
+                    "latitude": geo_doc["latitude"],
+                    "longitude": geo_doc["longitude"],
+                    "accuracy": geo_doc["accuracy"],
+                    "geo_status": geo_doc["geo_status"],
+                    "geo_status_label": geo_doc["geo_status_label"],
+                    "endereco_aproximado": geo_doc["endereco_aproximado"],
                     "url_html": url_for("ver_comprovante", marcacao_id=str(doc["_id"])),
                     "url_pdf": url_for(
                         "baixar_comprovante_pdf", marcacao_id=str(doc["_id"])

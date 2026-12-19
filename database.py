@@ -70,6 +70,9 @@ def init_db():
     db.audit_logs.create_index([("criado_em", DESCENDING)])
     db.audit_logs.create_index([("entidade", ASCENDING), ("acao", ASCENDING)])
 
+    # 9. Cache de Geocodificação Reversa (Nominatim OpenStreetMap)
+    db.geo_cache.create_index([("chave", ASCENDING)], unique=True)
+
     _seed_initial_data(db)
     return db
 

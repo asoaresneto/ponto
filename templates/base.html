@@ -44,6 +44,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@500;600;700;800&family=Ruda:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Leaflet.js 1.9.4 (OpenStreetMap gratuito) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 
@@ -174,6 +177,51 @@
     {% block content %}{% endblock %}
   </main>
 
+  <!-- MODAL GLOBAL: MAPA INTERATIVO LEAFLET (OPENSTREETMAP GRATUITO) -->
+  <div id="global-leaflet-modal"
+       class="hidden fixed inset-0 z-50 bg-imceler-dark/75 backdrop-blur-sm items-center justify-center p-4 no-print"
+       onclick="if(event.target === this) window.fecharMapaPonto()">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-imceler-primary text-white px-5 py-4 flex items-center justify-between border-b-2 border-imceler-accent">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <i data-lucide="map-pin" class="w-5 h-5 text-imceler-accent shrink-0"></i>
+          <div class="min-w-0">
+            <h3 id="mapa-ponto-titulo" class="font-bold text-sm sm:text-base truncate">Localização da Marcação</h3>
+            <p id="mapa-ponto-subtitulo" class="text-[11px] text-slate-300 truncate"></p>
+          </div>
+        </div>
+        <button type="button" onclick="window.fecharMapaPonto()" class="text-slate-300 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 space-y-3">
+        <div id="leaflet-map-canvas" class="w-full h-72 sm:h-80 rounded-xl border border-slate-200 z-10 bg-slate-100"></div>
+
+        <div class="bg-imceler-light rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5">
+          <div class="flex items-start gap-2">
+            <span class="font-bold text-imceler-primary uppercase shrink-0">Endereço:</span>
+            <span id="mapa-ponto-endereco" class="text-slate-700 font-medium"></span>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80 text-[11px] text-slate-500 font-mono">
+            <span id="mapa-ponto-coords"></span>
+            <span id="mapa-ponto-precisao" class="px-2 py-0.5 rounded-full bg-imceler-accentSoft text-imceler-primary font-sans font-bold"></span>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-1">
+          <a id="mapa-ponto-gmaps" href="#" target="_blank" rel="noopener noreferrer"
+             class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white text-xs font-bold transition">
+            <i data-lucide="external-link" class="w-3.5 h-3.5 text-imceler-accent"></i>
+            Abrir no Google Maps
+          </a>
+          <button type="button" onclick="window.fecharMapaPonto()"
+                  class="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700">
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <footer class="bg-white border-t border-slate-200 py-4 mt-10 no-print">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
       <div class="flex items-center gap-2">
@@ -186,6 +234,80 @@
   </footer>
 
   <script>
+    let _leafletMapInstance = null;
+    let _leafletMarker = null;
+    let _leafletCircle = null;
+
+    window.abrirMapaPonto = function(info) {
+      if (!info || info.lat === null || info.lat === undefined || info.lng === null || info.lng === undefined) return;
+      const lat = parseFloat(info.lat);
+      const lng = parseFloat(info.lng);
+      const acc = (info.acc !== null && info.acc !== undefined && info.acc !== '') ? parseFloat(info.acc) : null;
+      if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+      const modal = document.getElementById('global-leaflet-modal');
+      document.getElementById('mapa-ponto-titulo').textContent = info.titulo || 'Localização da Marcação REP-P';
+      document.getElementById('mapa-ponto-subtitulo').textContent = info.subtitulo || 'OpenStreetMap • Coordenadas auditadas da batida';
+      document.getElementById('mapa-ponto-endereco').textContent = info.endereco || ('Lat: ' + lat.toFixed(6) + ', Lng: ' + lng.toFixed(6));
+      document.getElementById('mapa-ponto-coords').textContent = 'Lat: ' + lat.toFixed(6) + ' • Lng: ' + lng.toFixed(6);
+      const accEl = document.getElementById('mapa-ponto-precisao');
+      if (acc !== null && !Number.isNaN(acc)) {
+        accEl.textContent = 'Precisão GPS: ±' + Math.round(acc) + 'm';
+        accEl.classList.remove('hidden');
+      } else {
+        accEl.textContent = 'Precisão não informada';
+      }
+      document.getElementById('mapa-ponto-gmaps').href = 'https://www.google.com/maps?q=' + lat + ',' + lng;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+
+      setTimeout(() => {
+        if (!window.L) return;
+        if (!_leafletMapInstance) {
+          _leafletMapInstance = L.map('leaflet-map-canvas').setView([lat, lng], 17);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap'
+          }).addTo(_leafletMapInstance);
+        } else {
+          _leafletMapInstance.setView([lat, lng], 17);
+        }
+
+        if (_leafletMarker) _leafletMapInstance.removeLayer(_leafletMarker);
+        if (_leafletCircle) _leafletMapInstance.removeLayer(_leafletCircle);
+
+        const popupTxt = '<strong>' + (info.titulo || 'Marcação de Ponto') + '</strong><br/>' +
+                         (info.endereco || (lat.toFixed(6) + ', ' + lng.toFixed(6))) +
+                         (acc !== null && !Number.isNaN(acc) ? '<br/><em>Precisão: ±' + Math.round(acc) + 'm</em>' : '');
+        _leafletMarker = L.marker([lat, lng]).addTo(_leafletMapInstance).bindPopup(popupTxt).openPopup();
+
+        if (acc !== null && !Number.isNaN(acc) && acc > 0) {
+          _leafletCircle = L.circle([lat, lng], {
+            radius: acc,
+            color: '#201a55',
+            fillColor: '#47c8ef',
+            fillOpacity: 0.2,
+            weight: 2
+          }).addTo(_leafletMapInstance);
+        }
+        _leafletMapInstance.invalidateSize();
+      }, 60);
+    };
+
+    window.fecharMapaPonto = function() {
+      const modal = document.getElementById('global-leaflet-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    };
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') window.fecharMapaPonto();
+    });
+
     document.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) lucide.createIcons();
     });

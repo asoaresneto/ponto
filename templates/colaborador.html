@@ -10,10 +10,10 @@
        csrfToken: '{{ csrf_token }}'
      })">
 
-  <!-- Card Principal Mobile-First: Relógio Oficial + Botão Único Inteligente -->
+  <!-- Card Principal Mobile-First: Relógio Oficial + GPS Automático + Botão Único Inteligente -->
   <div class="bg-gradient-to-br from-imceler-primary via-imceler-navy to-imceler-dark rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-imceler-primary/80">
     <div class="flex flex-col md:flex-row items-center justify-between gap-6">
-      <div class="text-center md:text-left space-y-1.5">
+      <div class="text-center md:text-left space-y-2 flex-1">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-imceler-accent/15 border border-imceler-accent/40 text-imceler-accent text-xs font-semibold">
           <span class="w-2 h-2 rounded-full bg-imceler-accent animate-pulse"></span>
           <span>Relógio Sincronizado • Servidor Oficial (America/Sao_Paulo)</span>
@@ -26,20 +26,47 @@
           • Escala: <strong class="text-white">{{ espelho.escala.nome if espelho.escala else '44h Comercial Padrão' }}</strong>
         </p>
 
-        <!-- Geolocalização opcional -->
-        <div class="pt-2 flex items-center justify-center md:justify-start gap-3 text-xs text-slate-300">
-          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
-            <input type="checkbox" x-model="usarGeo" @change="capturarGeo()" class="rounded border-white/30 bg-white/10 text-imceler-accent focus:ring-imceler-accent" />
-            <span>Incluir geolocalização GPS opcional</span>
-          </label>
-          <span x-show="geoStatus" x-text="geoStatus" class="text-imceler-accent font-semibold"></span>
+        <!-- Indicador Visual Automático de Geolocalização GPS -->
+        <div class="pt-2">
+          <!-- Estado: Obtendo GPS -->
+          <div x-show="geoState === 'obtendo'"
+               class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-slate-200 text-xs font-medium">
+            <span class="w-2 h-2 rounded-full bg-imceler-accent animate-ping"></span>
+            <span x-text="geoDisplay">Obtendo localização GPS...</span>
+          </div>
+
+          <!-- Estado: Localização obtida (±Xm) -->
+          <div x-show="geoState === 'obtida'" x-cloak
+               class="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-semibold">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-300"></i>
+            <span x-text="geoDisplay"></span>
+            <button type="button" @click="capturarGeo()" title="Atualizar sinal GPS"
+                    class="underline text-imceler-accent hover:text-white ml-1">
+              Atualizar
+            </button>
+          </div>
+
+          <!-- Estado: Não autorizada / Indisponível / Timeout -->
+          <div x-show="geoState === 'nao_autorizada' || geoState === 'indisponivel' || geoState === 'timeout'" x-cloak
+               class="inline-flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs">
+            <div class="flex items-center gap-2 font-semibold">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-300 shrink-0"></i>
+              <span x-text="geoDisplay"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" @click="capturarGeo()"
+                      class="px-2.5 py-1 rounded-lg bg-imceler-accent text-imceler-dark font-bold hover:bg-white transition">
+                Tentar GPS novamente
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Botão Único Inteligente 1-Clique (Ciano IMCELER com texto Azul Profundo de alto contraste) -->
+      <!-- Botão Único Inteligente 1-Clique -->
       <div class="w-full md:w-auto flex flex-col items-center gap-2.5">
         <button type="button"
-                @click="registrarBatida()"
+                @click="acionarRegistroBatida()"
                 :disabled="carregando"
                 class="w-full md:w-72 py-5 px-6 rounded-2xl bg-imceler-accent hover:bg-imceler-accentHover hover:text-white active:scale-[0.98] disabled:opacity-60 text-imceler-dark font-heading font-extrabold shadow-lg shadow-imceler-accent/30 transition flex flex-col items-center justify-center gap-1">
           <div class="flex items-center gap-2 text-lg">
@@ -47,7 +74,7 @@
             <span x-text="carregando ? 'Registrando...' : 'Registrar ' + proxLabel"></span>
           </div>
           <span class="text-[11px] font-bold uppercase tracking-wider opacity-85">
-            Confirmação imediata • 1 clique
+            Confirmação imediata • GPS auditado
           </span>
         </button>
 
@@ -61,6 +88,34 @@
             {% endfor %}
           </select>
         </div>
+      </div>
+    </div>
+
+    <!-- Aviso de confirmação quando GPS falhou ou não foi autorizado (permite tentar de novo ou registrar com flag) -->
+    <div x-show="confirmarSemGeo" x-cloak
+         class="mt-4 p-4 rounded-2xl bg-amber-500/20 border border-amber-300/50 text-amber-100 text-xs space-y-2.5">
+      <div class="flex items-start gap-2.5">
+        <i data-lucide="map-pin-off" class="w-4 h-4 text-amber-300 shrink-0 mt-0.5"></i>
+        <div>
+          <p class="font-bold text-sm text-white">Localização GPS ainda não disponível</p>
+          <p class="text-amber-100/90 mt-0.5">
+            Status atual: <strong x-text="geoDisplay"></strong>. Deseja tentar capturar o GPS novamente ou registrar a batida agora sinalizando <code class="font-mono bg-black/25 px-1.5 py-0.5 rounded" x-text="geoStatusPayload()"></code>?
+          </p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button type="button" @click="tentarGpsNovamente()"
+                class="px-3.5 py-2 rounded-xl bg-imceler-accent hover:bg-white text-imceler-dark font-bold transition">
+          Tentar GPS Novamente
+        </button>
+        <button type="button" @click="confirmarSemGeo = false; enviarBatidaApi()"
+                class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white font-bold transition">
+          Registrar sem GPS (gravar status)
+        </button>
+        <button type="button" @click="confirmarSemGeo = false"
+                class="px-3 py-2 rounded-xl text-slate-300 hover:text-white">
+          Cancelar
+        </button>
       </div>
     </div>
 
@@ -78,7 +133,7 @@
       <div class="flex items-center justify-between mb-4">
         <div>
           <h2 class="text-sm font-bold text-imceler-primary uppercase tracking-wider">Marcações de Hoje ({{ data_ref_atual[8:10] }}/{{ data_ref_atual[5:7] }})</h2>
-          <p class="text-xs text-slate-500">Comprovantes oficiais com NSR e assinatura SHA-256</p>
+          <p class="text-xs text-slate-500">Comprovantes oficiais com NSR, endereço GPS e assinatura SHA-256</p>
         </div>
         <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-imceler-accentSoft text-imceler-primary">
           {{ batidas_hoje|length }} registro(s)
@@ -88,23 +143,50 @@
       {% if batidas_hoje %}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {% for b in batidas_hoje %}
-        <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-imceler-light/70">
-          <div>
-            <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-imceler-accentSoft text-imceler-primary border border-imceler-accent/30">
-              {{ b.tipo_label }}
-            </span>
-            <p class="text-xl font-bold font-mono text-imceler-primary mt-1">{{ b.hora_formatada }}</p>
-            <p class="text-[11px] font-mono text-slate-500">NSR {{ "%09d"|format(b.nsr) }}</p>
+        {% set geo_b = extrair_geo(b) %}
+        <div class="flex flex-col justify-between p-3.5 rounded-xl border border-slate-200 bg-imceler-light/70 gap-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-imceler-accentSoft text-imceler-primary border border-imceler-accent/30">
+                {{ b.tipo_label }}
+              </span>
+              <p class="text-xl font-bold font-mono text-imceler-primary mt-1">{{ b.hora_formatada }}</p>
+              <p class="text-[11px] font-mono text-slate-500">NSR {{ "%09d"|format(b.nsr) }}</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              {% if geo_b.tem_coords %}
+              <button type="button"
+                      onclick='window.abrirMapaPonto({{ {
+                        "lat": geo_b.latitude,
+                        "lng": geo_b.longitude,
+                        "acc": geo_b.accuracy,
+                        "endereco": geo_b.endereco_aproximado,
+                        "titulo": b.tipo_label ~ " • " ~ b.hora_formatada,
+                        "subtitulo": "NSR " ~ ("%09d"|format(b.nsr)) ~ " • " ~ b.data_formatada
+                      }|tojson }})'
+                      title="Ver no mapa"
+                      class="p-2 rounded-lg border border-imceler-accent/50 bg-imceler-accentSoft hover:bg-imceler-accent hover:text-imceler-dark text-imceler-primary transition">
+                <i data-lucide="map-pin" class="w-4 h-4"></i>
+              </button>
+              {% endif %}
+              <a href="{{ url_for('ver_comprovante', marcacao_id=b._id) }}" title="Ver Comprovante"
+                 class="p-2 rounded-lg border border-slate-200 bg-white hover:bg-imceler-accentSoft text-imceler-primary transition">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </a>
+              <a href="{{ url_for('baixar_comprovante_pdf', marcacao_id=b._id) }}" title="Baixar PDF"
+                 class="p-2 rounded-lg bg-imceler-primary hover:bg-imceler-dark text-white transition">
+                <i data-lucide="file-down" class="w-4 h-4 text-imceler-accent"></i>
+              </a>
+            </div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <a href="{{ url_for('ver_comprovante', marcacao_id=b._id) }}" title="Ver Comprovante"
-               class="p-2 rounded-lg border border-slate-200 bg-white hover:bg-imceler-accentSoft text-imceler-primary transition">
-              <i data-lucide="eye" class="w-4 h-4"></i>
-            </a>
-            <a href="{{ url_for('baixar_comprovante_pdf', marcacao_id=b._id) }}" title="Baixar PDF"
-               class="p-2 rounded-lg bg-imceler-primary hover:bg-imceler-dark text-white transition">
-              <i data-lucide="file-down" class="w-4 h-4 text-imceler-accent"></i>
-            </a>
+
+          <div class="text-[11px] text-slate-600 border-t border-slate-200/70 pt-2 flex items-start gap-1.5">
+            <i data-lucide="{{ 'map-pin' if geo_b.tem_coords else 'map-pin-off' }}" class="w-3.5 h-3.5 shrink-0 mt-0.5 {{ 'text-imceler-accentHover' if geo_b.tem_coords else 'text-slate-400' }}"></i>
+            {% if geo_b.tem_coords %}
+            <span class="line-clamp-2">{{ geo_b.endereco_aproximado }}{% if geo_b.accuracy is not none %} <strong class="text-imceler-primary">(±{{ geo_b.accuracy|round|int }}m)</strong>{% endif %}</span>
+            {% else %}
+            <span class="text-slate-400">{{ geo_b.geo_status_label }}</span>
+            {% endif %}
           </div>
         </div>
         {% endfor %}
@@ -174,12 +256,12 @@
     </div>
   </div>
 
-  <!-- Histórico do Mês Atual + Botão Solicitar Ajuste / Justificativa -->
+  <!-- Histórico do Mês Atual + Endereço GPS + Mapa -->
   <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-imceler-primary">Histórico Diário &amp; Solicitação de Ajustes</h2>
-        <p class="text-xs text-slate-500">Registros originais são imutáveis; ajustes aprovados são adicionados via AEJ</p>
+        <h2 class="text-base font-bold text-imceler-primary">Histórico Diário, Localização &amp; Ajustes</h2>
+        <p class="text-xs text-slate-500">Registros originais são imutáveis; clique no pino de localização para abrir o mapa</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <form method="GET" action="{{ url_for('painel_colaborador') }}" class="flex items-center gap-1.5">
@@ -205,6 +287,7 @@
           <tr>
             <th class="px-4 py-3 text-left">Data</th>
             <th class="px-4 py-3 text-left">Marcações (* = Ajuste)</th>
+            <th class="px-4 py-3 text-left">Localização / Endereço</th>
             <th class="px-4 py-3 text-left">Status</th>
             <th class="px-4 py-3 text-center">Trab.</th>
             <th class="px-4 py-3 text-center">Saldo</th>
@@ -222,11 +305,28 @@
                 <div class="flex flex-wrap gap-1.5">
                   {% for b in d.batidas_ativas %}
                     {% if b.origem == 'ORIGINAL' %}
-                    <a href="{{ url_for('ver_comprovante', marcacao_id=b.id) }}"
-                       class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-imceler-accentSoft hover:text-imceler-primary text-slate-800 font-mono font-semibold transition"
-                       title="NSR {{ '%09d'|format(b.nsr) }} - Clique para comprovante">
-                      {{ b.hora_curta }}
-                    </a>
+                    <span class="inline-flex items-center rounded-md bg-slate-100 border border-slate-200/80 overflow-hidden">
+                      <a href="{{ url_for('ver_comprovante', marcacao_id=b.id) }}"
+                         class="px-2 py-0.5 hover:bg-imceler-accentSoft hover:text-imceler-primary text-slate-800 font-mono font-semibold transition"
+                         title="NSR {{ '%09d'|format(b.nsr) }} - Clique para comprovante">
+                        {{ b.hora_curta }}
+                      </a>
+                      {% if b.tem_coords %}
+                      <button type="button"
+                              onclick='window.abrirMapaPonto({{ {
+                                "lat": b.latitude,
+                                "lng": b.longitude,
+                                "acc": b.accuracy,
+                                "endereco": b.endereco_aproximado,
+                                "titulo": b.tipo_label ~ " • " ~ b.hora,
+                                "subtitulo": "NSR " ~ ("%09d"|format(b.nsr)) ~ " • " ~ d.data_br
+                              }|tojson }})'
+                              title="Ver no mapa: {{ b.endereco_aproximado }}"
+                              class="px-1.5 py-0.5 bg-imceler-accentSoft text-imceler-primary hover:bg-imceler-accent hover:text-imceler-dark transition">
+                        <i data-lucide="map-pin" class="w-3 h-3"></i>
+                      </button>
+                      {% endif %}
+                    </span>
                     {% else %}
                     <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-mono font-semibold" title="Ajuste aprovado: {{ b.motivo }}">
                       {{ b.hora_curta }}*
@@ -240,6 +340,36 @@
               {% for al in d.alertas %}
                 <p class="text-[11px] text-amber-700 font-medium mt-1">⚠ {{ al.texto }}</p>
               {% endfor %}
+            </td>
+            <td class="px-4 py-3 max-w-xs">
+              {% set ns_geo = namespace(encontrou=false) %}
+              {% for b in d.batidas_ativas if b.origem == 'ORIGINAL' and not ns_geo.encontrou %}
+                {% if b.tem_coords %}
+                  {% set ns_geo.encontrou = true %}
+                  <div class="flex items-center gap-1.5">
+                    <span class="truncate text-slate-600" title="{{ b.endereco_aproximado }}">{{ b.endereco_aproximado }}</span>
+                    <button type="button"
+                            onclick='window.abrirMapaPonto({{ {
+                              "lat": b.latitude,
+                              "lng": b.longitude,
+                              "acc": b.accuracy,
+                              "endereco": b.endereco_aproximado,
+                              "titulo": b.tipo_label ~ " • " ~ b.hora,
+                              "subtitulo": "NSR " ~ ("%09d"|format(b.nsr)) ~ " • " ~ d.data_br
+                            }|tojson }})'
+                            class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-imceler-accentSoft text-imceler-primary hover:bg-imceler-accent font-bold text-[11px] transition">
+                      <i data-lucide="map" class="w-3 h-3"></i> Mapa
+                    </button>
+                  </div>
+                {% endif %}
+              {% endfor %}
+              {% if not ns_geo.encontrou %}
+                {% if d.batidas_ativas %}
+                <span class="text-[11px] text-slate-400">Sem GPS autorizado</span>
+                {% else %}
+                <span class="text-slate-300">—</span>
+                {% endif %}
+              {% endif %}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
               <span class="px-2.5 py-0.5 rounded-full font-bold
@@ -328,6 +458,22 @@
           </div>
           <span class="px-2.5 py-1 rounded-lg bg-imceler-primary text-white font-bold uppercase" x-text="comprovante?.tipo_label"></span>
         </div>
+
+        <!-- Bloco de Localização no Modal do Comprovante -->
+        <div class="bg-imceler-light p-3 rounded-xl border border-slate-200 space-y-1">
+          <span class="text-[10px] uppercase text-slate-400 font-bold block">Localização Registrada</span>
+          <template x-if="comprovante?.tem_coords">
+            <div class="space-y-1">
+              <p class="text-slate-800 font-medium" x-text="comprovante?.endereco_aproximado"></p>
+              <p class="font-mono text-[11px] text-slate-500"
+                 x-text="'Lat: ' + Number(comprovante.latitude).toFixed(6) + ' • Lng: ' + Number(comprovante.longitude).toFixed(6) + (comprovante.accuracy !== null ? ' • Precisão: ±' + Math.round(comprovante.accuracy) + 'm' : '')"></p>
+            </div>
+          </template>
+          <template x-if="!comprovante?.tem_coords">
+            <p class="text-slate-500" x-text="comprovante?.geo_status_label || 'Localização não informada'"></p>
+          </template>
+        </div>
+
         <div>
           <span class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Hash SHA-256 de Autenticação</span>
           <p class="font-mono text-[11px] break-all bg-slate-100 p-2 rounded-lg text-slate-700" x-text="comprovante?.hash_sha256"></p>
@@ -437,9 +583,10 @@ function pontoApp(cfg) {
     dataFormatada: '',
     proxCodigo: cfg.proxCodigo,
     proxLabel: cfg.proxLabel,
-    usarGeo: false,
     geoCoords: null,
-    geoStatus: '',
+    geoState: 'obtendo', // obtendo | obtida | nao_autorizada | indisponivel | timeout
+    geoDisplay: 'Aguardando autorização do GPS...',
+    confirmarSemGeo: false,
     carregando: false,
     erroMsg: '',
     modalComprovante: false,
@@ -451,8 +598,9 @@ function pontoApp(cfg) {
     init() {
       this.atualizarRelogio();
       setInterval(() => this.atualizarRelogio(), 1000);
-      // Ressincroniza com o relógio oficial do servidor a cada 60s
       setInterval(() => this.sincronizarServidor(), 60000);
+      // Captura automática de GPS ao abrir a tela (desktop e iOS/Android)
+      this.capturarGeo();
     },
 
     atualizarRelogio() {
@@ -484,42 +632,102 @@ function pontoApp(cfg) {
       this.proxLabel = opt ? opt.text : this.proxCodigo;
     },
 
-    capturarGeo() {
-      if (!this.usarGeo) {
-        this.geoCoords = null;
-        this.geoStatus = '';
-        return;
-      }
+    capturarGeo(onFinish) {
       if (!navigator.geolocation) {
-        this.geoStatus = 'GPS indisponível';
+        this.geoCoords = null;
+        this.geoState = 'indisponivel';
+        this.geoDisplay = 'GPS indisponível neste navegador/conexão';
+        if (typeof onFinish === 'function') onFinish(false);
         return;
       }
-      this.geoStatus = 'Obtendo GPS...';
+      this.geoState = 'obtendo';
+      this.geoDisplay = 'Solicitando localização GPS de alta precisão...';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          const acc = Math.round(pos.coords.accuracy || 0);
           this.geoCoords = {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
             accuracy: pos.coords.accuracy
           };
-          this.geoStatus = 'GPS ativo (±' + Math.round(pos.coords.accuracy) + 'm)';
+          this.geoState = 'obtida';
+          this.geoDisplay = 'Localização obtida (±' + acc + 'm)';
+          this.confirmarSemGeo = false;
+          if (window.lucide) setTimeout(() => lucide.createIcons(), 30);
+          if (typeof onFinish === 'function') onFinish(true);
         },
-        () => {
-          this.geoStatus = 'Permissão GPS negada';
-          this.usarGeo = false;
+        (err) => {
+          this.geoCoords = null;
+          if (err && err.code === 1) {
+            this.geoState = 'nao_autorizada';
+            this.geoDisplay = 'GPS não autorizado pelo navegador';
+          } else if (err && err.code === 3) {
+            this.geoState = 'timeout';
+            this.geoDisplay = 'Tempo esgotado ao buscar sinal GPS';
+          } else {
+            this.geoState = 'indisponivel';
+            this.geoDisplay = (window.isSecureContext === false)
+              ? 'GPS requer HTTPS ativo para captura no navegador'
+              : 'Sinal de localização indisponível';
+          }
+          if (window.lucide) setTimeout(() => lucide.createIcons(), 30);
+          if (typeof onFinish === 'function') onFinish(false);
         },
-        { enableHighAccuracy: true, timeout: 8000 }
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     },
 
-    async registrarBatida() {
+    geoStatusPayload() {
+      if (this.geoCoords) return 'obtida';
+      if (this.geoState === 'nao_autorizada') return 'nao_autorizada';
+      if (this.geoState === 'timeout') return 'timeout';
+      return 'indisponivel';
+    },
+
+    tentarGpsNovamente() {
+      this.confirmarSemGeo = false;
+      this.capturarGeo((sucesso) => {
+        if (sucesso) {
+          this.enviarBatidaApi();
+        } else {
+          this.confirmarSemGeo = true;
+        }
+      });
+    },
+
+    acionarRegistroBatida() {
+      this.erroMsg = '';
+      if (this.geoCoords) {
+        this.enviarBatidaApi();
+        return;
+      }
+      if (this.geoState === 'obtendo') {
+        // Aguarda concluir ou tenta capturar imediatamente antes de pedir decisão
+        this.capturarGeo((sucesso) => {
+          if (sucesso) {
+            this.enviarBatidaApi();
+          } else {
+            this.confirmarSemGeo = true;
+          }
+        });
+        return;
+      }
+      // Se GPS foi negado ou falhou, exibe escolha clara: tentar novamente ou registrar flag
+      this.confirmarSemGeo = true;
+      if (window.lucide) setTimeout(() => lucide.createIcons(), 30);
+    },
+
+    async enviarBatidaApi() {
       this.carregando = true;
       this.erroMsg = '';
       try {
         const payload = {
           tipo: this.proxCodigo,
           csrf_token: cfg.csrfToken,
-          ...(this.geoCoords || {})
+          latitude: this.geoCoords ? this.geoCoords.latitude : null,
+          longitude: this.geoCoords ? this.geoCoords.longitude : null,
+          accuracy: this.geoCoords ? this.geoCoords.accuracy : null,
+          geo_status: this.geoStatusPayload()
         };
         const resp = await fetch('/api/ponto/bater', {
           method: 'POST',

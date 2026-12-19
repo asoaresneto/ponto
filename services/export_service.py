@@ -181,6 +181,7 @@ def exportar_aej_csv(
             "SALDO_BANCO_HORAS",
             "TOLERANCIA_ART58",
             "ALERTAS_CLT",
+            "LOCAIS_GEOLOCALIZACAO",
         ]
     )
 
@@ -212,6 +213,21 @@ def exportar_aej_csv(
                 )
 
             alertas_txt = " | ".join([a["texto"] for a in dia["alertas"]])
+            locais_lista = []
+            for b in dia["batidas_ativas"]:
+                if b["origem"] != "ORIGINAL":
+                    continue
+                if b.get("tem_coords"):
+                    acc_val = b.get("accuracy")
+                    acc_txt = f" ±{int(round(acc_val))}m" if acc_val is not None else ""
+                    locais_lista.append(
+                        f"{b['hora_curta']}: {b['endereco_aproximado']} ({b['latitude']:.6f},{b['longitude']:.6f}{acc_txt})"
+                    )
+                else:
+                    locais_lista.append(
+                        f"{b['hora_curta']}: GPS {b.get('geo_status', 'nao_informada')}"
+                    )
+            locais_txt = " | ".join(locais_lista)
 
             writer.writerow(
                 [
@@ -237,6 +253,7 @@ def exportar_aej_csv(
                     dia["fmt_saldo"],
                     "SIM" if dia["tolerancia_art58"] else "NAO",
                     alertas_txt or "OK",
+                    locais_txt or "-",
                 ]
             )
 

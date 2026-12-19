@@ -176,27 +176,53 @@
             <th class="px-4 py-3 text-left">Colaborador</th>
             <th class="px-4 py-3 text-left">Data / Hora Oficial</th>
             <th class="px-4 py-3 text-left">Tipo</th>
+            <th class="px-4 py-3 text-left">Endereço / Localização GPS</th>
             <th class="px-4 py-3 text-left">Hash SHA-256</th>
             <th class="px-4 py-3 text-right">Recibo</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
           {% for m in ultimas_marcacoes %}
+          {% set geo_m = extrair_geo(m) %}
           <tr class="hover:bg-imceler-accentSoft/40">
             <td class="px-4 py-3 font-mono font-bold text-imceler-primary">{{ "%09d"|format(m.nsr) }}</td>
             <td class="px-4 py-3 font-semibold text-slate-800">{{ m.usuario_nome }}</td>
-            <td class="px-4 py-3 font-mono text-slate-700">{{ m.data_formatada }} {{ m.hora_formatada }}</td>
-            <td class="px-4 py-3">
+            <td class="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">{{ m.data_formatada }} {{ m.hora_formatada }}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
               <span class="px-2 py-0.5 rounded bg-imceler-accentSoft text-imceler-primary font-bold">{{ m.tipo_label }}</span>
             </td>
-            <td class="px-4 py-3 font-mono text-[11px] text-slate-500">{{ m.hash_sha256[:24] }}...</td>
-            <td class="px-4 py-3 text-right">
+            <td class="px-4 py-3 max-w-xs">
+              {% if geo_m.tem_coords %}
+              <div class="flex items-center gap-2">
+                <span class="truncate text-slate-600" title="{{ geo_m.endereco_aproximado }}">
+                  {{ geo_m.endereco_aproximado }}
+                  {% if geo_m.accuracy is not none %}<span class="text-slate-400">(±{{ geo_m.accuracy|round|int }}m)</span>{% endif %}
+                </span>
+                <button type="button"
+                        onclick='window.abrirMapaPonto({{ {
+                          "lat": geo_m.latitude,
+                          "lng": geo_m.longitude,
+                          "acc": geo_m.accuracy,
+                          "endereco": geo_m.endereco_aproximado,
+                          "titulo": m.usuario_nome ~ " • " ~ m.tipo_label,
+                          "subtitulo": "NSR " ~ ("%09d"|format(m.nsr)) ~ " • " ~ m.data_formatada ~ " " ~ m.hora_formatada
+                        }|tojson }})'
+                        class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-imceler-accentSoft hover:bg-imceler-accent text-imceler-primary font-bold text-[11px] transition">
+                  <i data-lucide="map-pin" class="w-3 h-3"></i> Ver no mapa
+                </button>
+              </div>
+              {% else %}
+              <span class="text-[11px] text-slate-400">{{ geo_m.geo_status_label }}</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 font-mono text-[11px] text-slate-500">{{ m.hash_sha256[:18] }}...</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
               <a href="{{ url_for('ver_comprovante', marcacao_id=m._id) }}" class="text-imceler-primary hover:text-imceler-accentHover hover:underline font-bold">Comprovante</a>
             </td>
           </tr>
           {% else %}
           <tr>
-            <td colspan="6" class="px-4 py-8 text-center text-slate-400">Nenhuma marcação registrada ainda.</td>
+            <td colspan="7" class="px-4 py-8 text-center text-slate-400">Nenhuma marcação registrada ainda.</td>
           </tr>
           {% endfor %}
         </tbody>

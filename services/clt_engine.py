@@ -3,6 +3,7 @@ from datetime import date, datetime, time, timedelta
 from bson import ObjectId
 from config import Config, now_sp
 from database import get_db
+from services.geocoding import extrair_info_geo_marcacao
 
 DIAS_SEMANA_PT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
@@ -207,6 +208,7 @@ def calcular_dia_clt(
     for m in marcacoes_originais:
         dt_m = m["data_hora"].astimezone(Config.TZ)
         desconsiderada = str(m["_id"]) in ids_desconsiderados
+        geo_m = extrair_info_geo_marcacao(m)
         batidas_unificadas.append(
             {
                 "id": str(m["_id"]),
@@ -219,6 +221,13 @@ def calcular_dia_clt(
                 "origem": "ORIGINAL",
                 "hash_sha256": m.get("hash_sha256", ""),
                 "ativa": not desconsiderada,
+                "tem_coords": geo_m["tem_coords"],
+                "latitude": geo_m["latitude"],
+                "longitude": geo_m["longitude"],
+                "accuracy": geo_m["accuracy"],
+                "geo_status": geo_m["geo_status"],
+                "geo_status_label": geo_m["geo_status_label"],
+                "endereco_aproximado": geo_m["endereco_aproximado"],
             }
         )
 
@@ -246,6 +255,13 @@ def calcular_dia_clt(
                     "origem": "AJUSTE_APROVADO",
                     "motivo": aj.get("motivo", ""),
                     "ativa": True,
+                    "tem_coords": False,
+                    "latitude": None,
+                    "longitude": None,
+                    "accuracy": None,
+                    "geo_status": "ajuste_manual",
+                    "geo_status_label": "Inclusão via Ajuste AEJ",
+                    "endereco_aproximado": "",
                 }
             )
         elif cat == "ABONO_FALTA":

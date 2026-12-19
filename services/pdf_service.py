@@ -12,6 +12,7 @@ from reportlab.platypus import (
 )
 from config import Config, now_sp
 from services.export_service import formatar_cnpj, formatar_cpf
+from services.geocoding import extrair_info_geo_marcacao
 
 
 def gerar_pdf_comprovante(marcacao: dict) -> bytes:
@@ -128,6 +129,28 @@ def gerar_pdf_comprovante(marcacao: dict) -> bytes:
             Paragraph(f"<b>{marcacao.get('tipo_label', marcacao.get('tipo', ''))}</b>", st_valor),
         ],
     ]
+
+    geo_info = extrair_info_geo_marcacao(marcacao)
+    if geo_info["tem_coords"]:
+        precisao_str = (
+            f"  |  <b>Precisão:</b> ±{int(round(geo_info['accuracy']))}m"
+            if geo_info["accuracy"] is not None
+            else ""
+        )
+        texto_geo_pdf = (
+            f"{geo_info['endereco_aproximado']}<br/>"
+            f"<font size='8.5' color='#475569'>Lat: {geo_info['latitude']:.6f}, "
+            f"Lng: {geo_info['longitude']:.6f}{precisao_str}</font>"
+        )
+    else:
+        texto_geo_pdf = f"{geo_info['geo_status_label']} ({geo_info['geo_status']})"
+
+    dados_tabela.append(
+        [
+            Paragraph("<b>Localização / Endereço GPS</b>", st_label),
+            Paragraph(texto_geo_pdf, st_valor),
+        ]
+    )
 
     tabela = Table(dados_tabela, colWidths=[48 * mm, 122 * mm])
     tabela.setStyle(
@@ -274,7 +297,8 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
         [
             "Data",
             "Dia",
-            "Marcações Efetivas (* = Ajuste AEJ)",
+            "Marcações (* = AEJ)",
+            "Endereço / Localização GPS",
             "Status / Ocorrência",
             "Prev.",
             "Trab.",
@@ -283,15 +307,23 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
             "Atraso",
             "Noturno",
             "Saldo",
-            "Alertas CLT",
+            "Alertas",
         ]
     ]
 
     for d in espelho["dias"]:
         marc_list = []
+        loc_resumo = "-"
         for b in d["batidas_ativas"]:
             suf = "*" if b["origem"] == "AJUSTE_APROVADO" else ""
             marc_list.append(f"{b['hora_curta']}{suf}")
+            if loc_resumo == "-" and b["origem"] == "ORIGINAL":
+                if b.get("tem_coords"):
+                    acc_s = f" (±{int(round(b['accuracy']))}m)" if b.get("accuracy") is not None else ""
+                    end_curto = (b.get("endereco_aproximado") or "")[:55]
+                    loc_resumo = f"{end_curto}{acc_s}"
+                elif b.get("geo_status") and b.get("geo_status") != "nao_informada":
+                    loc_resumo = f"GPS: {b.get('geo_status')}"
         marc_str = "  ".join(marc_list) if marc_list else "-"
 
         alert_curto = ", ".join([a["codigo"].replace("ART_", "Art.") for a in d["alertas"]]) or "-"
@@ -304,6 +336,7 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
                 d["data_br"][:5],
                 d["dia_semana"],
                 Paragraph(marc_str, st_cel),
+                Paragraph(loc_resumo, st_cel),
                 Paragraph(status_txt, st_cel),
                 d["fmt_previstos"],
                 d["fmt_trabalhados"],
@@ -321,8 +354,9 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
         [
             "TOTAIS",
             "-",
-            f"Faltas: {tot['dias_faltas']}d | Abonado: {tot['fmt_abonados']}",
-            "Apuração Mensal CLT",
+            f"Faltas: {tot['dias_faltas']}d",
+            f"Abonado: {tot['fmt_abonados']}",
+            "Apuração CLT",
             tot["fmt_previstos"],
             tot["fmt_trabalhados"],
             tot["fmt_extras_50"],
@@ -335,18 +369,19 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
     )
 
     col_w = [
+        13 * mm,
+        10 * mm,
+        36 * mm,
+        46 * mm,
+        29 * mm,
         14 * mm,
-        11 * mm,
-        58 * mm,
+        14 * mm,
+        15 * mm,
+        16 * mm,
+        14 * mm,
+        15 * mm,
+        16 * mm,
         35 * mm,
-        15 * mm,
-        15 * mm,
-        16 * mm,
-        17 * mm,
-        15 * mm,
-        16 * mm,
-        17 * mm,
-        44 * mm,
     ]
     t_dias = Table(linhas_dias, colWidths=col_w, repeatRows=1)
     t_dias.setStyle(
@@ -360,7 +395,7 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
                 ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
                 ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#cbd5e1")),
                 ("ALIGN", (0, 0), (1, -1), "CENTER"),
-                ("ALIGN", (4, 0), (10, -1), "CENTER"),
+                ("ALIGN", (5, 0), (11, -1), "CENTER"),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#f8fafc")]),
                 ("TOPPADDING", (0, 0), (-1, -1), 2.5),
