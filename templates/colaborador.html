@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Meu Ponto • {{ software_nome }}{% endblock %}
+{% block title %}Meu Ponto • IMCELER{% endblock %}
 
 {% block content %}
 <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6"
@@ -11,51 +11,51 @@
      })">
 
   <!-- Card Principal Mobile-First: Relógio Oficial + Botão Único Inteligente -->
-  <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-800">
+  <div class="bg-gradient-to-br from-imceler-primary via-imceler-navy to-imceler-dark rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-imceler-primary/80">
     <div class="flex flex-col md:flex-row items-center justify-between gap-6">
       <div class="text-center md:text-left space-y-1.5">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-imceler-accent/15 border border-imceler-accent/40 text-imceler-accent text-xs font-semibold">
+          <span class="w-2 h-2 rounded-full bg-imceler-accent animate-pulse"></span>
           <span>Relógio Sincronizado • Servidor Oficial (America/Sao_Paulo)</span>
         </div>
         <div class="text-5xl sm:text-6xl font-bold font-mono tracking-tight text-white pt-1" x-text="horaFormatada">
           {{ agora_servidor.strftime('%H:%M:%S') }}
         </div>
-        <p class="text-sm text-slate-300">
+        <p class="text-sm text-slate-200">
           <span x-text="dataFormatada">{{ agora_servidor.strftime('%d/%m/%Y') }}</span>
           • Escala: <strong class="text-white">{{ espelho.escala.nome if espelho.escala else '44h Comercial Padrão' }}</strong>
         </p>
 
         <!-- Geolocalização opcional -->
-        <div class="pt-2 flex items-center justify-center md:justify-start gap-3 text-xs text-slate-400">
+        <div class="pt-2 flex items-center justify-center md:justify-start gap-3 text-xs text-slate-300">
           <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
-            <input type="checkbox" x-model="usarGeo" @change="capturarGeo()" class="rounded border-slate-600 bg-slate-800 text-emerald-500 focus:ring-emerald-500" />
+            <input type="checkbox" x-model="usarGeo" @change="capturarGeo()" class="rounded border-white/30 bg-white/10 text-imceler-accent focus:ring-imceler-accent" />
             <span>Incluir geolocalização GPS opcional</span>
           </label>
-          <span x-show="geoStatus" x-text="geoStatus" class="text-emerald-400 font-medium"></span>
+          <span x-show="geoStatus" x-text="geoStatus" class="text-imceler-accent font-semibold"></span>
         </div>
       </div>
 
-      <!-- Botão Único Inteligente 1-Clique -->
+      <!-- Botão Único Inteligente 1-Clique (Ciano IMCELER com texto Azul Profundo de alto contraste) -->
       <div class="w-full md:w-auto flex flex-col items-center gap-2.5">
         <button type="button"
                 @click="registrarBatida()"
                 :disabled="carregando"
-                class="w-full md:w-72 py-5 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-60 text-slate-950 font-bold shadow-lg shadow-emerald-500/25 transition flex flex-col items-center justify-center gap-1">
+                class="w-full md:w-72 py-5 px-6 rounded-2xl bg-imceler-accent hover:bg-imceler-accentHover hover:text-white active:scale-[0.98] disabled:opacity-60 text-imceler-dark font-heading font-extrabold shadow-lg shadow-imceler-accent/30 transition flex flex-col items-center justify-center gap-1">
           <div class="flex items-center gap-2 text-lg">
             <i data-lucide="fingerprint" class="w-6 h-6"></i>
             <span x-text="carregando ? 'Registrando...' : 'Registrar ' + proxLabel"></span>
           </div>
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-900/80">
+          <span class="text-[11px] font-bold uppercase tracking-wider opacity-85">
             Confirmação imediata • 1 clique
           </span>
         </button>
 
         <!-- Seletor manual discreto caso o colaborador precise alterar o tipo sugerido -->
-        <div class="flex items-center gap-2 text-xs text-slate-400">
+        <div class="flex items-center gap-2 text-xs text-slate-300">
           <span>Tipo sugerido:</span>
           <select x-model="proxCodigo" @change="atualizarLabelManual($event)"
-                  class="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-emerald-500">
+                  class="bg-imceler-dark/70 border border-white/20 text-white rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-imceler-accent">
             {% for cod, lbl in tipos_marcacao %}
             <option value="{{ cod }}" {{ 'selected' if cod == prox_codigo else '' }}>{{ lbl }}</option>
             {% endfor %}
@@ -77,10 +77,10 @@
     <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Marcações de Hoje ({{ data_ref_atual[8:10] }}/{{ data_ref_atual[5:7] }})</h2>
+          <h2 class="text-sm font-bold text-imceler-primary uppercase tracking-wider">Marcações de Hoje ({{ data_ref_atual[8:10] }}/{{ data_ref_atual[5:7] }})</h2>
           <p class="text-xs text-slate-500">Comprovantes oficiais com NSR e assinatura SHA-256</p>
         </div>
-        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-imceler-accentSoft text-imceler-primary">
           {{ batidas_hoje|length }} registro(s)
         </span>
       </div>
@@ -88,22 +88,22 @@
       {% if batidas_hoje %}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {% for b in batidas_hoje %}
-        <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+        <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-imceler-light/70">
           <div>
-            <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+            <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-imceler-accentSoft text-imceler-primary border border-imceler-accent/30">
               {{ b.tipo_label }}
             </span>
-            <p class="text-xl font-bold font-mono text-slate-900 mt-1">{{ b.hora_formatada }}</p>
+            <p class="text-xl font-bold font-mono text-imceler-primary mt-1">{{ b.hora_formatada }}</p>
             <p class="text-[11px] font-mono text-slate-500">NSR {{ "%09d"|format(b.nsr) }}</p>
           </div>
           <div class="flex items-center gap-1.5">
             <a href="{{ url_for('ver_comprovante', marcacao_id=b._id) }}" title="Ver Comprovante"
-               class="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700">
+               class="p-2 rounded-lg border border-slate-200 bg-white hover:bg-imceler-accentSoft text-imceler-primary transition">
               <i data-lucide="eye" class="w-4 h-4"></i>
             </a>
             <a href="{{ url_for('baixar_comprovante_pdf', marcacao_id=b._id) }}" title="Baixar PDF"
-               class="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white">
-              <i data-lucide="file-down" class="w-4 h-4"></i>
+               class="p-2 rounded-lg bg-imceler-primary hover:bg-imceler-dark text-white transition">
+              <i data-lucide="file-down" class="w-4 h-4 text-imceler-accent"></i>
             </a>
           </div>
         </div>
@@ -112,8 +112,8 @@
       {% else %}
       <div class="text-center py-8 border-2 border-dashed border-slate-200 rounded-xl">
         <i data-lucide="clock" class="w-8 h-8 text-slate-300 mx-auto mb-2"></i>
-        <p class="text-sm font-medium text-slate-600">Nenhuma batida registrada hoje.</p>
-        <p class="text-xs text-slate-400">Toque no botão verde acima para registrar sua Entrada.</p>
+        <p class="text-sm font-semibold text-slate-600">Nenhuma batida registrada hoje.</p>
+        <p class="text-xs text-slate-400">Toque no botão ciano acima para registrar sua Entrada.</p>
       </div>
       {% endif %}
     </div>
@@ -121,13 +121,13 @@
     <!-- Saldo Mensal & Banco de Horas -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">
       <div>
-        <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Resumo {{ "%02d/%04d"|format(mes_sel, ano_sel) }}</h2>
+        <h2 class="text-sm font-bold text-imceler-primary uppercase tracking-wider">Resumo {{ "%02d/%04d"|format(mes_sel, ano_sel) }}</h2>
         <p class="text-xs text-slate-500">Apuração CLT em tempo real</p>
 
         <div class="mt-4 space-y-2.5 text-sm">
           <div class="flex justify-between py-1.5 border-b border-slate-100">
             <span class="text-slate-500">Horas Trabalhadas:</span>
-            <strong class="font-mono text-slate-900">{{ espelho.totais.fmt_trabalhados }}</strong>
+            <strong class="font-mono text-imceler-primary">{{ espelho.totais.fmt_trabalhados }}</strong>
           </div>
           <div class="flex justify-between py-1.5 border-b border-slate-100">
             <span class="text-slate-500">Previstas (até hoje):</span>
@@ -139,7 +139,7 @@
           </div>
           <div class="flex justify-between py-1.5 border-b border-slate-100">
             <span class="text-slate-500">Adic. Noturno (52m30s):</span>
-            <span class="font-mono text-indigo-700">{{ espelho.totais.fmt_noturno }}</span>
+            <span class="font-mono text-imceler-primary font-semibold">{{ espelho.totais.fmt_noturno }}</span>
           </div>
           <div class="flex justify-between items-center pt-1">
             <span class="font-semibold text-slate-700">Saldo Banco de Horas:</span>
@@ -152,8 +152,8 @@
 
       <div class="pt-2 flex flex-col gap-2">
         <a href="{{ url_for('meu_espelho_pdf', ano=ano_sel, mes=mes_sel) }}"
-           class="w-full py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center justify-center gap-1.5">
-          <i data-lucide="file-text" class="w-4 h-4"></i> Baixar Espelho do Mês (PDF)
+           class="w-full py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-imceler-accentSoft hover:border-imceler-accent text-xs font-bold text-imceler-primary flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="file-text" class="w-4 h-4 text-imceler-accentHover"></i> Baixar Espelho do Mês (PDF)
         </a>
 
         {% if espelho.aceite %}
@@ -165,8 +165,8 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <input type="hidden" name="competencia" value="{{ espelho.competencia }}" />
           <button type="submit"
-                  class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
-            <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i> Assinar Aceite do Espelho
+                  class="w-full py-2.5 px-3 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-imceler-accent"></i> Assinar Aceite do Espelho
           </button>
         </form>
         {% endif %}
@@ -178,22 +178,22 @@
   <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-slate-900">Histórico Diário &amp; Solicitação de Ajustes</h2>
+        <h2 class="text-base font-bold text-imceler-primary">Histórico Diário &amp; Solicitação de Ajustes</h2>
         <p class="text-xs text-slate-500">Registros originais são imutáveis; ajustes aprovados são adicionados via AEJ</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <form method="GET" action="{{ url_for('painel_colaborador') }}" class="flex items-center gap-1.5">
-          <select name="mes" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-medium bg-white">
+          <select name="mes" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-medium bg-white focus:border-imceler-primary outline-none">
             {% for m in range(1, 13) %}
             <option value="{{ m }}" {{ 'selected' if m == mes_sel else '' }}>Mês {{ "%02d"|format(m) }}</option>
             {% endfor %}
           </select>
           <input type="number" name="ano" value="{{ ano_sel }}" min="2024" max="2035"
-                 class="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-medium" />
-          <button type="submit" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">Ir</button>
+                 class="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-medium focus:border-imceler-primary outline-none" />
+          <button type="submit" class="px-3 py-1.5 rounded-xl bg-imceler-accentSoft hover:bg-imceler-accent/30 text-xs font-bold text-imceler-primary transition">Ir</button>
         </form>
         <button type="button" @click="abrirModalAjuste('{{ data_ref_atual }}')"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-sm">
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-sm transition">
           <i data-lucide="file-plus-2" class="w-4 h-4"></i> Solicitar Ajuste / Atestado
         </button>
       </div>
@@ -201,7 +201,7 @@
 
     <div class="overflow-x-auto">
       <table class="min-w-full divide-y divide-slate-200 text-xs">
-        <thead class="bg-slate-50 text-slate-600 uppercase font-semibold">
+        <thead class="bg-imceler-primary text-white uppercase font-semibold">
           <tr>
             <th class="px-4 py-3 text-left">Data</th>
             <th class="px-4 py-3 text-left">Marcações (* = Ajuste)</th>
@@ -213,9 +213,9 @@
         </thead>
         <tbody class="divide-y divide-slate-100">
           {% for d in espelho.dias %}
-          <tr class="hover:bg-slate-50/80 {{ 'bg-amber-50/40' if d.alertas else '' }}">
-            <td class="px-4 py-3 whitespace-nowrap font-medium text-slate-900">
-              {{ d.data_br[:5] }} <span class="text-slate-400">({{ d.dia_semana }})</span>
+          <tr class="hover:bg-imceler-accentSoft/40 {{ 'bg-amber-50/40' if d.alertas else '' }}">
+            <td class="px-4 py-3 whitespace-nowrap font-semibold text-imceler-primary">
+              {{ d.data_br[:5] }} <span class="text-slate-400 font-normal">({{ d.dia_semana }})</span>
             </td>
             <td class="px-4 py-3">
               {% if d.batidas_ativas %}
@@ -223,7 +223,7 @@
                   {% for b in d.batidas_ativas %}
                     {% if b.origem == 'ORIGINAL' %}
                     <a href="{{ url_for('ver_comprovante', marcacao_id=b.id) }}"
-                       class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-emerald-100 text-slate-800 font-mono font-semibold transition"
+                       class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-imceler-accentSoft hover:text-imceler-primary text-slate-800 font-mono font-semibold transition"
                        title="NSR {{ '%09d'|format(b.nsr) }} - Clique para comprovante">
                       {{ b.hora_curta }}
                     </a>
@@ -242,7 +242,7 @@
               {% endfor %}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
-              <span class="px-2 py-0.5 rounded-full font-semibold
+              <span class="px-2.5 py-0.5 rounded-full font-bold
                 {{ 'bg-rose-100 text-rose-800' if d.status_dia in ('Falta', 'Incompleto') else ('bg-emerald-100 text-emerald-800' if d.status_dia in ('Normal', 'Abonado') else 'bg-slate-100 text-slate-600') }}">
                 {{ d.status_dia }}
               </span>
@@ -256,7 +256,7 @@
             </td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
               <button type="button" @click="abrirModalAjuste('{{ d.data }}')"
-                      class="text-emerald-700 hover:text-emerald-900 font-semibold underline">
+                      class="text-imceler-primary hover:text-imceler-accentHover font-bold underline">
                 Ajustar
               </button>
             </td>
@@ -270,12 +270,12 @@
   <!-- Minhas Solicitações Recentes -->
   {% if meus_ajustes %}
   <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">Minhas Solicitações de Ajuste / Abono</h3>
+    <h3 class="text-sm font-bold text-imceler-primary uppercase tracking-wider mb-3">Minhas Solicitações de Ajuste / Abono</h3>
     <div class="space-y-2 text-xs">
       {% for aj in meus_ajustes %}
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50 gap-2">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl border border-slate-100 bg-imceler-light gap-2">
         <div>
-          <span class="font-bold text-slate-800">{{ aj.data_referencia }}</span> •
+          <span class="font-bold text-imceler-primary">{{ aj.data_referencia }}</span> •
           <span class="font-medium text-slate-600">{{ aj.categoria }} {{ '(' ~ aj.hora_ajustada ~ ')' if aj.hora_ajustada else '' }}</span>
           <p class="text-slate-500 mt-0.5">Motivo: {{ aj.motivo }}</p>
           {% if aj.parecer_rh %}
@@ -294,24 +294,24 @@
 
   <!-- MODAL: COMPROVANTE IMEDIATO PÓS-BATIDA -->
   <div x-show="modalComprovante" x-cloak
-       class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+       class="fixed inset-0 z-50 bg-imceler-dark/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div @click.away="recarregarAposComprovante()"
          class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+      <div class="bg-imceler-primary text-white px-6 py-4 flex items-center justify-between border-b-2 border-imceler-accent">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="check-circle-2" class="w-6 h-6 text-imceler-accent"></i>
           <div>
             <h3 class="font-bold text-base leading-tight">Ponto Registrado!</h3>
-            <p class="text-[11px] text-emerald-100">Comprovante REP-P • Portaria 671/2021</p>
+            <p class="text-[11px] text-slate-300">Comprovante REP-P • Portaria 671/2021</p>
           </div>
         </div>
-        <span class="font-mono text-xs bg-emerald-700 px-2.5 py-1 rounded-lg" x-text="'NSR ' + (comprovante?.nsr || '')"></span>
+        <span class="font-mono text-xs bg-white/15 border border-white/20 px-2.5 py-1 rounded-lg" x-text="'NSR ' + (comprovante?.nsr || '')"></span>
       </div>
 
       <div class="p-6 space-y-3 text-xs">
         <div class="flex justify-between border-b border-slate-100 pb-2">
           <span class="text-slate-500">Empregador:</span>
-          <strong class="text-slate-900 text-right" x-text="comprovante?.empresa_razao"></strong>
+          <strong class="text-imceler-primary text-right" x-text="comprovante?.empresa_razao"></strong>
         </div>
         <div class="flex justify-between border-b border-slate-100 pb-2">
           <span class="text-slate-500">CNPJ:</span>
@@ -321,12 +321,12 @@
           <span class="text-slate-500">Colaborador / CPF:</span>
           <span class="text-slate-900 font-semibold text-right" x-text="(comprovante?.usuario_nome || '') + ' (' + (comprovante?.usuario_cpf || '') + ')'"></span>
         </div>
-        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
+        <div class="bg-imceler-accentSoft/70 p-3.5 rounded-xl border border-imceler-accent/40 flex items-center justify-between">
           <div>
-            <span class="text-[10px] uppercase text-slate-400 font-bold block">Data e Hora Oficial</span>
-            <span class="text-lg font-bold font-mono text-slate-900" x-text="(comprovante?.data || '') + ' ' + (comprovante?.hora || '')"></span>
+            <span class="text-[10px] uppercase text-imceler-primary/70 font-bold block">Data e Hora Oficial</span>
+            <span class="text-lg font-bold font-mono text-imceler-primary" x-text="(comprovante?.data || '') + ' ' + (comprovante?.hora || '')"></span>
           </div>
-          <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold uppercase" x-text="comprovante?.tipo_label"></span>
+          <span class="px-2.5 py-1 rounded-lg bg-imceler-primary text-white font-bold uppercase" x-text="comprovante?.tipo_label"></span>
         </div>
         <div>
           <span class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Hash SHA-256 de Autenticação</span>
@@ -335,7 +335,7 @@
 
         <div class="pt-3 flex items-center gap-2">
           <a :href="comprovante?.url_pdf"
-             class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-center">
+             class="flex-1 py-2.5 px-3 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white font-bold text-center transition">
             Baixar Comprovante PDF
           </a>
           <button type="button" @click="recarregarAposComprovante()"
@@ -349,12 +349,12 @@
 
   <!-- MODAL: SOLICITAR AJUSTE / ENVIAR ATESTADO -->
   <div x-show="modalAjuste" x-cloak
-       class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+       class="fixed inset-0 z-50 bg-imceler-dark/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div @click.away="modalAjuste = false"
          class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+      <div class="bg-imceler-primary text-white px-6 py-4 flex items-center justify-between border-b-2 border-imceler-accent">
         <h3 class="font-bold text-base">Solicitar Ajuste ou Abono / Atestado</h3>
-        <button type="button" @click="modalAjuste = false" class="text-slate-400 hover:text-white">✕</button>
+        <button type="button" @click="modalAjuste = false" class="text-slate-300 hover:text-white">✕</button>
       </div>
 
       <form method="POST" action="{{ url_for('solicitar_ajuste') }}" enctype="multipart/form-data" class="p-6 space-y-4 text-sm">
@@ -362,14 +362,14 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Data da Ocorrência</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Data da Ocorrência</label>
             <input type="date" name="data_referencia" x-model="dataAjuste" required
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-imceler-primary outline-none" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de Solicitação</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Tipo de Solicitação</label>
             <select name="categoria" x-model="categoriaAjuste"
-                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:border-imceler-primary outline-none">
               <option value="INCLUSAO_BATIDA">Inclusão de Batida Esquecida</option>
               <option value="ABONO_FALTA">Abono / Atestado Médico</option>
             </select>
@@ -378,37 +378,37 @@
 
         <div x-show="categoriaAjuste === 'INCLUSAO_BATIDA'" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Marcação</label>
-            <select name="tipo_marcacao" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Marcação</label>
+            <select name="tipo_marcacao" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:border-imceler-primary outline-none">
               {% for cod, lbl in tipos_marcacao %}
               <option value="{{ cod }}">{{ lbl }}</option>
               {% endfor %}
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Horário Real (HH:MM)</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Horário Real (HH:MM)</label>
             <input type="time" name="hora_ajustada" :required="categoriaAjuste === 'INCLUSAO_BATIDA'"
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-imceler-primary outline-none" />
           </div>
         </div>
 
         <div x-show="categoriaAjuste === 'ABONO_FALTA'">
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Horas a Abonar (vazio = dia integral previsto)</label>
+          <label class="block text-xs font-bold text-imceler-primary mb-1">Horas a Abonar (vazio = dia integral previsto)</label>
           <input type="text" name="minutos_abonados" placeholder="Ex: 04:00 ou deixe em branco para dia todo"
-                 class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                 class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-imceler-primary outline-none" />
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Justificativa Obrigatória (Auditável AEJ)</label>
+          <label class="block text-xs font-bold text-imceler-primary mb-1">Justificativa Obrigatória (Auditável AEJ)</label>
           <textarea name="motivo" rows="3" required minlength="5"
                     placeholder="Descreva o motivo do esquecimento ou detalhes do atestado médico..."
-                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-imceler-primary outline-none"></textarea>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Anexar Atestado / Comprovante (PDF, JPG, PNG - Opcional)</label>
+          <label class="block text-xs font-bold text-imceler-primary mb-1">Anexar Atestado / Comprovante (PDF, JPG, PNG - Opcional)</label>
           <input type="file" name="anexo" accept=".pdf,.png,.jpg,.jpeg,.webp"
-                 class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:font-semibold hover:file:bg-slate-200" />
+                 class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-imceler-accentSoft file:text-imceler-primary file:font-bold hover:file:bg-imceler-accent/30" />
         </div>
 
         <div class="pt-2 flex justify-end gap-2">
@@ -417,7 +417,7 @@
             Cancelar
           </button>
           <button type="submit"
-                  class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                  class="px-5 py-2.5 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white text-xs font-bold transition">
             Enviar para Aprovação do RH
           </button>
         </div>

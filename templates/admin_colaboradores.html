@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Empresa & Colaboradores • {{ software_nome }}{% endblock %}
+{% block title %}Empresa & Colaboradores • IMCELER{% endblock %}
 
 {% block content %}
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6"
@@ -33,7 +33,7 @@
   <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
     <div class="flex items-center justify-between mb-4">
       <div>
-        <h1 class="text-base font-bold text-slate-900">Dados do Empregador / Estabelecimento (REP-P)</h1>
+        <h1 class="text-base font-bold text-imceler-primary">Dados do Empregador / Estabelecimento (REP-P)</h1>
         <p class="text-xs text-slate-500">Utilizados na emissão dos comprovantes de ponto, Espelho Mensal, AFD e AEJ</p>
       </div>
     </div>
@@ -43,28 +43,28 @@
       <input type="hidden" name="acao_form" value="salvar_empresa" />
 
       <div class="md:col-span-2">
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Razão Social</label>
+        <label class="block text-xs font-bold text-imceler-primary mb-1">Razão Social</label>
         <input type="text" name="razao_social" value="{{ empresa.razao_social if empresa else '' }}" required
-               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-imceler-primary outline-none" />
       </div>
       <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">CNPJ (14 dígitos)</label>
+        <label class="block text-xs font-bold text-imceler-primary mb-1">CNPJ (14 dígitos)</label>
         <input type="text" name="cnpj" value="{{ empresa.cnpj if empresa else '' }}" required
-               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono" />
+               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:border-imceler-primary outline-none" />
       </div>
       <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">CEI / CNO / CAEPF (Opcional)</label>
+        <label class="block text-xs font-bold text-imceler-primary mb-1">CEI / CNO / CAEPF (Opcional)</label>
         <input type="text" name="cei_cno" value="{{ empresa.cei_cno if empresa else '' }}"
-               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono" />
+               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:border-imceler-primary outline-none" />
       </div>
       <div class="md:col-span-3">
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Endereço do Estabelecimento</label>
+        <label class="block text-xs font-bold text-imceler-primary mb-1">Endereço do Estabelecimento</label>
         <input type="text" name="endereco" value="{{ empresa.endereco if empresa else '' }}"
-               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-imceler-primary outline-none" />
       </div>
       <div class="flex items-end">
         <button type="submit"
-                class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                class="w-full py-2.5 px-4 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white text-xs font-bold transition">
           Salvar Empregador
         </button>
       </div>
@@ -75,18 +75,18 @@
   <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
     <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-slate-900">Quadro de Colaboradores ({{ colaboradores|length }})</h2>
+        <h2 class="text-base font-bold text-imceler-primary">Quadro de Colaboradores ({{ colaboradores|length }})</h2>
         <p class="text-xs text-slate-500">Gerencie escalas CLT, banco de horas, PIS/NIS e status de acesso</p>
       </div>
       <button type="button" @click="novoColaborador()"
-              class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">
+              class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-imceler-accent hover:bg-imceler-accentHover hover:text-white text-imceler-dark text-xs font-extrabold shadow-sm transition">
         <i data-lucide="user-plus" class="w-4 h-4"></i> Novo Colaborador
       </button>
     </div>
 
     <div class="overflow-x-auto">
       <table class="min-w-full divide-y divide-slate-200 text-xs">
-        <thead class="bg-slate-50 text-slate-600 uppercase font-semibold">
+        <thead class="bg-imceler-primary text-white uppercase font-semibold">
           <tr>
             <th class="px-4 py-3 text-left">Nome / Cargo</th>
             <th class="px-4 py-3 text-left">CPF / PIS</th>
@@ -99,10 +99,10 @@
         </thead>
         <tbody class="divide-y divide-slate-100">
           {% for c in colaboradores %}
-          <tr class="hover:bg-slate-50">
+          <tr class="hover:bg-imceler-accentSoft/40">
             <td class="px-4 py-3">
-              <p class="font-bold text-slate-900 text-sm">{{ c.nome }}</p>
-              <p class="text-slate-500">{{ c.cargo or '-' }} • <span class="uppercase font-semibold text-[10px]">{{ c.perfil }}</span></p>
+              <p class="font-bold text-imceler-primary text-sm">{{ c.nome }}</p>
+              <p class="text-slate-500">{{ c.cargo or '-' }} • <span class="uppercase font-bold text-[10px] text-imceler-accentHover">{{ c.perfil }}</span></p>
             </td>
             <td class="px-4 py-3 font-mono">
               <p class="text-slate-800">{{ formatar_cpf(c.cpf) }}</p>
@@ -111,18 +111,18 @@
             <td class="px-4 py-3 font-mono text-slate-700">{{ c.data_admissao or '-' }}</td>
             <td class="px-4 py-3 text-slate-700 max-w-xs truncate">{{ escalas_map.get(c.escala_id|string, '44h Padrão') }}</td>
             <td class="px-4 py-3 text-center">
-              <span class="px-2 py-0.5 rounded-full font-semibold {{ 'bg-emerald-100 text-emerald-800' if c.banco_horas_ativo else 'bg-slate-100 text-slate-600' }}">
+              <span class="px-2.5 py-0.5 rounded-full font-bold {{ 'bg-imceler-accentSoft text-imceler-primary' if c.banco_horas_ativo else 'bg-slate-100 text-slate-600' }}">
                 {{ 'Ativo' if c.banco_horas_ativo else 'Inativo' }}
               </span>
             </td>
             <td class="px-4 py-3 text-center">
-              <span class="px-2 py-0.5 rounded-full font-semibold {{ 'bg-emerald-100 text-emerald-800' if c.ativo else 'bg-rose-100 text-rose-800' }}">
+              <span class="px-2.5 py-0.5 rounded-full font-bold {{ 'bg-emerald-100 text-emerald-800' if c.ativo else 'bg-rose-100 text-rose-800' }}">
                 {{ 'Ativo' if c.ativo else 'Inativo' }}
               </span>
             </td>
             <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
               <a href="{{ url_for('admin_espelho', usuario_id=c._id) }}"
-                 class="text-slate-700 hover:text-slate-950 font-semibold underline">Espelho</a>
+                 class="text-slate-700 hover:text-imceler-primary font-bold underline">Espelho</a>
               <button type="button"
                       @click='editarColaborador({{ {
                         "usuario_id": c._id|string,
@@ -139,7 +139,7 @@
                         "banco_horas_ativo": c.banco_horas_ativo|default(true),
                         "ativo": c.ativo|default(true)
                       }|tojson }})'
-                      class="text-emerald-700 hover:text-emerald-900 font-semibold underline">
+                      class="text-imceler-primary hover:text-imceler-accentHover font-bold underline">
                 Editar
               </button>
             </td>
@@ -152,19 +152,19 @@
 
   <!-- Calendário de Feriados (Impacta Horas Extras 100%) -->
   <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">Calendário de Feriados (HE 100% CLT)</h3>
+    <h3 class="text-sm font-bold text-imceler-primary uppercase tracking-wider mb-3">Calendário de Feriados (HE 100% CLT)</h3>
     <form method="POST" action="{{ url_for('admin_colaboradores') }}" class="flex flex-col sm:flex-row gap-3 mb-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="acao_form" value="criar_feriado" />
-      <input type="date" name="data_feriado" required class="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+      <input type="date" name="data_feriado" required class="rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-imceler-primary outline-none" />
       <input type="text" name="descricao_feriado" required placeholder="Nome do feriado municipal/estadual/nacional"
-             class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
-      <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Adicionar Feriado</button>
+             class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-imceler-primary outline-none" />
+      <button type="submit" class="px-4 py-2 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white text-xs font-bold transition">Adicionar Feriado</button>
     </form>
     <div class="flex flex-wrap gap-2">
       {% for f in feriados %}
-      <span class="px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-700">
-        <strong class="font-mono">{{ f.data }}</strong> • {{ f.descricao }}
+      <span class="px-3 py-1 rounded-lg bg-imceler-light border border-slate-200 text-xs text-slate-700">
+        <strong class="font-mono text-imceler-primary">{{ f.data }}</strong> • {{ f.descricao }}
       </span>
       {% endfor %}
     </div>
@@ -172,12 +172,12 @@
 
   <!-- MODAL CADASTRO / EDIÇÃO DE COLABORADOR -->
   <div x-show="modalColab" x-cloak
-       class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+       class="fixed inset-0 z-50 bg-imceler-dark/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div @click.away="modalColab = false"
          class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
-      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+      <div class="bg-imceler-primary text-white px-6 py-4 flex items-center justify-between border-b-2 border-imceler-accent">
         <h3 class="font-bold text-base" x-text="editando ? 'Editar Colaborador' : 'Cadastrar Novo Colaborador'"></h3>
-        <button type="button" @click="modalColab = false" class="text-slate-400 hover:text-white">✕</button>
+        <button type="button" @click="modalColab = false" class="text-slate-300 hover:text-white">✕</button>
       </div>
 
       <form method="POST" action="{{ url_for('admin_colaboradores') }}" class="p-6 space-y-4 text-sm">
@@ -187,48 +187,48 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Nome Completo *</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Nome Completo *</label>
             <input type="text" name="nome" x-model="form.nome" required
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">CPF (somente números ou formatado) *</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">CPF (somente números ou formatado) *</label>
             <input type="text" name="cpf" x-model="form.cpf" required
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-imceler-primary outline-none" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">PIS / NIS / PASEP</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">PIS / NIS / PASEP</label>
             <input type="text" name="pis_nis" x-model="form.pis_nis"
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono focus:border-imceler-primary outline-none" />
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">E-mail</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">E-mail</label>
             <input type="email" name="email" x-model="form.email"
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Matrícula Interna</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Matrícula Interna</label>
             <input type="text" name="matricula" x-model="form.matricula"
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Cargo / Função</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Cargo / Função</label>
             <input type="text" name="cargo" x-model="form.cargo"
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Data de Admissão</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Data de Admissão</label>
             <input type="date" name="data_admissao" x-model="form.data_admissao"
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Escala de Trabalho Contratual (CLT)</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Escala de Trabalho Contratual (CLT)</label>
             <select name="escala_id" x-model="form.escala_id"
-                    class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white focus:border-imceler-primary outline-none">
               {% for e in escalas %}
               <option value="{{ e._id }}">{{ e.nome }}</option>
               {% endfor %}
@@ -236,32 +236,32 @@
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Perfil de Acesso</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Perfil de Acesso</label>
             <select name="perfil" x-model="form.perfil"
-                    class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white focus:border-imceler-primary outline-none">
               <option value="colaborador">Colaborador (Registro de Ponto)</option>
               <option value="admin">Administrador / Gestor RH</option>
             </select>
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1"
+            <label class="block text-xs font-bold text-imceler-primary mb-1"
                    x-text="editando ? 'Nova Senha (deixe vazio para manter)' : 'Senha Inicial *'"></label>
             <input type="password" name="senha" :required="!editando" minlength="6"
                    placeholder="Mínimo 6 caracteres"
-                   class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-6 pt-2">
           <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
             <input type="checkbox" name="banco_horas_ativo" x-model="form.banco_horas_ativo"
-                   class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                   class="rounded border-slate-300 text-imceler-primary focus:ring-imceler-accent" />
             <span>Banco de Horas Ativo (Art. 59 § 2º CLT)</span>
           </label>
           <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
             <input type="checkbox" name="ativo" x-model="form.ativo"
-                   class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                   class="rounded border-slate-300 text-imceler-primary focus:ring-imceler-accent" />
             <span>Cadastro Ativo</span>
           </label>
         </div>
@@ -272,7 +272,7 @@
             Cancelar
           </button>
           <button type="submit"
-                  class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                  class="px-5 py-2.5 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white text-xs font-bold transition">
             Salvar Colaborador
           </button>
         </div>

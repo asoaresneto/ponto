@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="pt-BR" class="h-full bg-slate-50">
+<html lang="pt-BR" class="h-full bg-[#f6f8fb]">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <meta name="theme-color" content="#059669" />
+  <meta name="theme-color" content="#201a55" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>{% block title %}{{ software_nome }}{% endblock %}</title>
+  <title>{% block title %}IMCELER • {{ software_nome }}{% endblock %}</title>
 
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg" />
@@ -18,8 +18,23 @@
     tailwind.config = {
       theme: {
         extend: {
+          colors: {
+            imceler: {
+              primary: '#201a55',
+              dark: '#0a081a',
+              navy: '#222852',
+              surface: '#2b246e',
+              accent: '#47c8ef',
+              accentHover: '#13a9d7',
+              accentSoft: '#e6f7fd',
+              light: '#f6f8fb',
+              text: '#444444',
+            }
+          },
           fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            sans: ['Ruda', 'system-ui', '-apple-system', 'sans-serif'],
+            heading: ['Montserrat', 'Ruda', 'sans-serif'],
+            condensed: ['Barlow Condensed', 'sans-serif'],
             mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
           }
         }
@@ -28,12 +43,13 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@500;600;700;800&family=Ruda:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 
   <style>
     [x-cloak] { display: none !important; }
+    h1, h2, h3, h4, h5, h6 { font-family: 'Montserrat', 'Ruda', sans-serif; }
     @media print {
       .no-print { display: none !important; }
       body { background: #fff !important; }
@@ -41,42 +57,45 @@
   </style>
   {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-full flex flex-col text-slate-800 antialiased">
+<body class="min-h-full flex flex-col font-sans text-[#444444] antialiased">
 
   {% if current_user.is_authenticated %}
-  <!-- Barra Superior Responsiva -->
-  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-40 no-print" x-data="{ menuMobile: false }">
+  <!-- Barra Superior Responsiva — Identidade Visual IMCELER -->
+  <header class="bg-white text-imceler-primary shadow-sm border-b-2 border-imceler-accent/40 sticky top-0 z-40 no-print" x-data="{ menuMobile: false }">
+    <div class="h-1 w-full bg-gradient-to-r from-imceler-primary via-imceler-navy to-imceler-accent"></div>
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex items-center justify-between h-16">
         <div class="flex items-center gap-3">
-          <a href="{{ url_for('index') }}" class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center shadow-inner">
-              <i data-lucide="clock-check" class="w-5 h-5 text-white"></i>
-            </div>
-            <div>
-              <span class="font-bold text-base tracking-tight block leading-none">PontoLegal <span class="text-emerald-400">REP-P</span></span>
-              <span class="text-[11px] text-slate-400 block mt-0.5">Portaria MTP 671/2021</span>
+          <a href="{{ url_for('index') }}" class="flex items-center gap-3 group">
+            <img src="{{ url_for('static', filename='img/imceler-logo.png') }}"
+                 alt="IMCELER - Instituto Multiprofissional"
+                 class="h-9 sm:h-10 w-auto object-contain transition-transform group-hover:scale-[1.02]" />
+            <div class="hidden sm:block pl-3 border-l border-slate-200">
+              <span class="font-heading font-bold text-xs tracking-tight block leading-none text-imceler-primary">
+                PONTO <span class="text-imceler-accentHover">REP-P</span>
+              </span>
+              <span class="text-[10px] text-slate-500 font-medium block mt-0.5">Portaria MTP 671/2021</span>
             </div>
           </a>
 
-          <nav class="hidden md:flex items-center gap-1 ml-6">
+          <nav class="hidden md:flex items-center gap-1 ml-5">
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin_dashboard') }}"
-               class="px-3 py-2 rounded-lg text-sm font-medium transition {{ 'bg-slate-800 text-emerald-400' if request.endpoint == 'admin_dashboard' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-              <span class="inline-flex items-center gap-1.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard</span>
+               class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'admin_dashboard' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
+              <span class="inline-flex items-center gap-1.5"><i data-lucide="layout-dashboard" class="w-4 h-4 {{ 'text-imceler-accent' if request.endpoint == 'admin_dashboard' else '' }}"></i> Dashboard</span>
             </a>
             <a href="{{ url_for('admin_colaboradores') }}"
-               class="px-3 py-2 rounded-lg text-sm font-medium transition {{ 'bg-slate-800 text-emerald-400' if request.endpoint == 'admin_colaboradores' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-              <span class="inline-flex items-center gap-1.5"><i data-lucide="users" class="w-4 h-4"></i> Empresa &amp; Equipe</span>
+               class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'admin_colaboradores' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
+              <span class="inline-flex items-center gap-1.5"><i data-lucide="users" class="w-4 h-4 {{ 'text-imceler-accent' if request.endpoint == 'admin_colaboradores' else '' }}"></i> Empresa &amp; Equipe</span>
             </a>
             <a href="{{ url_for('admin_espelho') }}"
-               class="px-3 py-2 rounded-lg text-sm font-medium transition {{ 'bg-slate-800 text-emerald-400' if request.endpoint == 'admin_espelho' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-              <span class="inline-flex items-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Espelho &amp; AFD/AEJ</span>
+               class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'admin_espelho' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
+              <span class="inline-flex items-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-4 h-4 {{ 'text-imceler-accent' if request.endpoint == 'admin_espelho' else '' }}"></i> Espelho &amp; AFD/AEJ</span>
             </a>
             <a href="{{ url_for('admin_ajustes') }}"
-               class="px-3 py-2 rounded-lg text-sm font-medium transition {{ 'bg-slate-800 text-emerald-400' if request.endpoint == 'admin_ajustes' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+               class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'admin_ajustes' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
               <span class="inline-flex items-center gap-1.5">
-                <i data-lucide="shield-check" class="w-4 h-4"></i> Ajustes &amp; Auditoria
+                <i data-lucide="shield-check" class="w-4 h-4 {{ 'text-imceler-accent' if request.endpoint == 'admin_ajustes' else '' }}"></i> Ajustes &amp; Auditoria
                 {% if ajustes_pendentes_nav > 0 %}
                 <span class="ml-1 px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-slate-950">{{ ajustes_pendentes_nav }}</span>
                 {% endif %}
@@ -84,19 +103,19 @@
             </a>
             {% endif %}
             <a href="{{ url_for('painel_colaborador') }}"
-               class="px-3 py-2 rounded-lg text-sm font-medium transition {{ 'bg-slate-800 text-emerald-400' if request.endpoint == 'painel_colaborador' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-              <span class="inline-flex items-center gap-1.5"><i data-lucide="fingerprint" class="w-4 h-4"></i> Meu Ponto</span>
+               class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'painel_colaborador' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
+              <span class="inline-flex items-center gap-1.5"><i data-lucide="fingerprint" class="w-4 h-4 {{ 'text-imceler-accent' if request.endpoint == 'painel_colaborador' else '' }}"></i> Meu Ponto</span>
             </a>
           </nav>
         </div>
 
         <div class="hidden md:flex items-center gap-4">
           <div class="text-right">
-            <p class="text-xs font-semibold text-white leading-tight">{{ current_user.nome }}</p>
-            <p class="text-[11px] text-slate-400">{{ 'Gestor / Admin RH' if current_user.is_admin else (current_user.cargo or 'Colaborador') }}</p>
+            <p class="text-xs font-bold text-imceler-primary leading-tight">{{ current_user.nome }}</p>
+            <p class="text-[11px] text-slate-500">{{ 'Gestor / Admin RH' if current_user.is_admin else (current_user.cargo or 'Colaborador') }}</p>
           </div>
           <a href="{{ url_for('logout') }}" title="Sair"
-             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white text-xs font-medium transition">
+             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-600 hover:border-rose-600 text-slate-700 hover:text-white text-xs font-semibold transition">
             <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Sair
           </a>
         </div>
@@ -104,7 +123,7 @@
         <!-- Botão Menu Mobile -->
         <div class="flex md:hidden">
           <button @click="menuMobile = !menuMobile" type="button"
-                  class="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800">
+                  class="p-2 rounded-xl text-imceler-primary hover:bg-imceler-accentSoft">
             <i data-lucide="menu" class="w-6 h-6"></i>
           </button>
         </div>
@@ -112,21 +131,21 @@
     </div>
 
     <!-- Gaveta Mobile -->
-    <div x-show="menuMobile" x-cloak @click.away="menuMobile = false" class="md:hidden bg-slate-900 border-t border-slate-800 px-4 pt-2 pb-4 space-y-1">
-      <div class="py-2 mb-2 border-b border-slate-800">
-        <p class="text-sm font-semibold text-white">{{ current_user.nome }}</p>
-        <p class="text-xs text-slate-400">CPF: {{ formatar_cpf(current_user.cpf) }}</p>
+    <div x-show="menuMobile" x-cloak @click.away="menuMobile = false" class="md:hidden bg-white border-t border-slate-200 px-4 pt-2 pb-4 space-y-1 shadow-lg">
+      <div class="py-2 mb-2 border-b border-slate-100">
+        <p class="text-sm font-bold text-imceler-primary">{{ current_user.nome }}</p>
+        <p class="text-xs text-slate-500">CPF: {{ formatar_cpf(current_user.cpf) }}</p>
       </div>
       {% if current_user.is_admin %}
-      <a href="{{ url_for('admin_dashboard') }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-800">Dashboard Geral</a>
-      <a href="{{ url_for('admin_colaboradores') }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-800">Empresa &amp; Colaboradores</a>
-      <a href="{{ url_for('admin_espelho') }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-800">Espelho Mensal &amp; AFD/AEJ</a>
-      <a href="{{ url_for('admin_ajustes') }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-800">
+      <a href="{{ url_for('admin_dashboard') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_dashboard' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">Dashboard Geral</a>
+      <a href="{{ url_for('admin_colaboradores') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_colaboradores' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">Empresa &amp; Colaboradores</a>
+      <a href="{{ url_for('admin_espelho') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_espelho' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">Espelho Mensal &amp; AFD/AEJ</a>
+      <a href="{{ url_for('admin_ajustes') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_ajustes' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">
         Ajustes &amp; Auditoria {% if ajustes_pendentes_nav > 0 %}({{ ajustes_pendentes_nav }}){% endif %}
       </a>
       {% endif %}
-      <a href="{{ url_for('painel_colaborador') }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-emerald-400 hover:bg-slate-800">Registrar Meu Ponto</a>
-      <a href="{{ url_for('logout') }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-rose-400 hover:bg-slate-800">Encerrar Sessão</a>
+      <a href="{{ url_for('painel_colaborador') }}" class="block px-3 py-2 rounded-xl text-sm font-bold {{ 'bg-imceler-primary text-white' if request.endpoint == 'painel_colaborador' else 'text-imceler-accentHover hover:bg-imceler-accentSoft' }}">Registrar Meu Ponto</a>
+      <a href="{{ url_for('logout') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50">Encerrar Sessão</a>
     </div>
   </header>
   {% endif %}
@@ -138,7 +157,7 @@
       {% for category, message in messages %}
       <div x-data="{ show: true }" x-show="show"
            class="flex items-center justify-between px-4 py-3 rounded-xl border text-sm font-medium shadow-sm
-                  {{ 'bg-rose-50 border-rose-200 text-rose-800' if category == 'erro' else ('bg-emerald-50 border-emerald-200 text-emerald-800' if category == 'sucesso' else 'bg-sky-50 border-sky-200 text-sky-800') }}">
+                  {{ 'bg-rose-50 border-rose-200 text-rose-800' if category == 'erro' else ('bg-emerald-50 border-emerald-200 text-emerald-800' if category == 'sucesso' else 'bg-imceler-accentSoft border-imceler-accent/40 text-imceler-primary') }}">
         <div class="flex items-center gap-2.5">
           <i data-lucide="{{ 'alert-circle' if category == 'erro' else 'check-circle-2' }}" class="w-4 h-4 shrink-0"></i>
           <span>{{ message }}</span>
@@ -157,7 +176,11 @@
 
   <footer class="bg-white border-t border-slate-200 py-4 mt-10 no-print">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
-      <span><strong>{{ software_nome }}</strong> v{{ software_versao }} • INPI {{ inpi_registro }}</span>
+      <div class="flex items-center gap-2">
+        <span class="font-heading font-bold text-imceler-primary">IMCELER</span>
+        <span>•</span>
+        <span><strong>{{ software_nome }}</strong> v{{ software_versao }} • INPI {{ inpi_registro }}</span>
+      </div>
       <span>Conformidade CLT &amp; Portaria MTP nº 671/2021 • Horário Oficial {{ agora_servidor.strftime('%Z') }} (America/Sao_Paulo)</span>
     </div>
   </footer>

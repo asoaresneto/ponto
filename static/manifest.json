@@ -1,13 +1,13 @@
 {
-  "name": "PontoLegal REP-P Enterprise",
-  "short_name": "Ponto REP-P",
-  "description": "Sistema de Registro Eletrônico de Ponto via Programa (Portaria MTP nº 671/2021)",
+  "name": "IMCELER • Ponto Eletrônico REP-P",
+  "short_name": "Ponto IMCELER",
+  "description": "Sistema de Registro Eletrônico de Ponto via Programa (Portaria MTP nº 671/2021) - IMCELER",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0f172a",
-  "theme_color": "#059669",
+  "background_color": "#201a55",
+  "theme_color": "#201a55",
   "lang": "pt-BR",
   "icons": [
     {

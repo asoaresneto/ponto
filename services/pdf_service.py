@@ -45,7 +45,7 @@ def gerar_pdf_comprovante(marcacao: dict) -> bytes:
         fontSize=12,
         leading=15,
         alignment=1,
-        textColor=colors.HexColor("#0f172a"),
+        textColor=colors.HexColor("#201a55"),
         spaceAfter=4,
     )
     st_sub = ParagraphStyle(
@@ -133,7 +133,7 @@ def gerar_pdf_comprovante(marcacao: dict) -> bytes:
     tabela.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e6f7fd")),
                 ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("TOPPADDING", (0, 0), (-1, -1), 6),
@@ -206,7 +206,7 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
         parent=styles["Heading2"],
         fontSize=13,
         leading=16,
-        textColor=colors.HexColor("#0f172a"),
+        textColor=colors.HexColor("#201a55"),
         spaceAfter=2,
     )
     st_info = ParagraphStyle(
@@ -352,7 +352,7 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
     t_dias.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#201a55")),
                 ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("FONTSIZE", (0, 0), (-1, -1), 7.5),

@@ -1,23 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Acesso • {{ software_nome }}{% endblock %}
+{% block title %}Acesso • IMCELER Ponto REP-P{% endblock %}
 
 {% block content %}
 <div class="min-h-[85vh] flex items-center justify-center px-4 py-10">
   <div class="w-full max-w-md">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-200/80 overflow-hidden">
-      <div class="bg-slate-900 px-6 py-7 text-center text-white">
-        <div class="w-14 h-14 rounded-2xl bg-emerald-600 mx-auto flex items-center justify-center shadow-lg mb-3">
-          <i data-lucide="fingerprint" class="w-8 h-8 text-white"></i>
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200/90 overflow-hidden">
+      <!-- Barra superior institucional IMCELER -->
+      <div class="h-1.5 w-full bg-gradient-to-r from-imceler-primary via-imceler-navy to-imceler-accent"></div>
+
+      <div class="bg-white px-6 pt-8 pb-6 text-center border-b border-slate-100">
+        <img src="{{ url_for('static', filename='img/imceler-logo-positivo.png') }}"
+             alt="IMCELER - Instituto Multiprofissional"
+             class="h-14 sm:h-16 w-auto mx-auto object-contain mb-4" />
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-imceler-accentSoft border border-imceler-accent/40 text-imceler-primary text-[11px] font-bold uppercase tracking-wider">
+          <i data-lucide="fingerprint" class="w-3.5 h-3.5 text-imceler-accentHover"></i>
+          <span>Ponto Eletrônico REP-P</span>
         </div>
-        <h1 class="text-xl font-bold tracking-tight">PontoLegal <span class="text-emerald-400">REP-P</span></h1>
-        <p class="text-xs text-slate-400 mt-1">Registro Eletrônico de Ponto • Portaria MTP nº 671/2021</p>
+        <p class="text-xs text-slate-500 mt-2">Instituto Multiprofissional • Portaria MTP nº 671/2021</p>
       </div>
 
       <form method="POST" action="{{ url_for('login') }}" class="p-6 sm:p-8 space-y-5">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 
         <div>
-          <label for="identificador" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+          <label for="identificador" class="block text-xs font-bold uppercase tracking-wider text-imceler-primary mb-1.5">
             CPF ou E-mail Corporativo
           </label>
           <div class="relative">
@@ -25,13 +31,13 @@
               <i data-lucide="user" class="w-4 h-4"></i>
             </span>
             <input type="text" id="identificador" name="identificador" required autofocus
-                   placeholder="000.000.000-00 ou nome@empresa.com"
-                   class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition" />
+                   placeholder="000.000.000-00 ou nome@imceler.com.br"
+                   class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm text-slate-800 focus:ring-2 focus:ring-imceler-accent focus:border-imceler-primary outline-none transition" />
           </div>
         </div>
 
         <div>
-          <label for="senha" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+          <label for="senha" class="block text-xs font-bold uppercase tracking-wider text-imceler-primary mb-1.5">
             Senha de Acesso
           </label>
           <div class="relative">
@@ -40,27 +46,27 @@
             </span>
             <input type="password" id="senha" name="senha" required
                    placeholder="••••••••"
-                   class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition" />
+                   class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm text-slate-800 focus:ring-2 focus:ring-imceler-accent focus:border-imceler-primary outline-none transition" />
           </div>
         </div>
 
         <div class="flex items-center justify-between text-xs">
           <label class="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
-            <input type="checkbox" name="lembrar" value="1" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+            <input type="checkbox" name="lembrar" value="1" class="rounded border-slate-300 text-imceler-primary focus:ring-imceler-accent" />
             <span>Manter conectado neste dispositivo</span>
           </label>
         </div>
 
         <button type="submit"
-                class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition">
-          <i data-lucide="log-in" class="w-4 h-4"></i>
+                class="w-full py-3.5 px-4 rounded-xl bg-imceler-primary hover:bg-imceler-dark active:scale-[0.99] text-white font-heading font-bold text-sm shadow-md shadow-imceler-primary/25 flex items-center justify-center gap-2 transition">
+          <i data-lucide="log-in" class="w-4 h-4 text-imceler-accent"></i>
           Entrar no Sistema
         </button>
       </form>
 
-      <div class="bg-slate-50 border-t border-slate-200 px-6 py-4 text-center">
+      <div class="bg-imceler-light border-t border-slate-200 px-6 py-4 text-center">
         <p class="text-[11px] text-slate-500 leading-relaxed">
-          <i data-lucide="shield" class="w-3.5 h-3.5 inline text-emerald-600 -mt-0.5"></i>
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 inline text-imceler-accentHover -mt-0.5"></i>
           Registros protegidos com NSR sequencial atômico e assinatura criptográfica SHA-256 encadeada.
         </p>
       </div>
