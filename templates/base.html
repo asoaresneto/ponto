@@ -104,11 +104,12 @@
                 {% endif %}
               </span>
             </a>
-            {% endif %}
+            {% else %}
             <a href="{{ url_for('painel_colaborador') }}"
                class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'painel_colaborador' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
               <span class="inline-flex items-center gap-1.5"><i data-lucide="fingerprint" class="w-4 h-4 {{ 'text-imceler-accent' if request.endpoint == 'painel_colaborador' else '' }}"></i> Meu Ponto</span>
             </a>
+            {% endif %}
           </nav>
         </div>
 
@@ -146,8 +147,9 @@
       <a href="{{ url_for('admin_ajustes') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_ajustes' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">
         Ajustes &amp; Auditoria {% if ajustes_pendentes_nav > 0 %}({{ ajustes_pendentes_nav }}){% endif %}
       </a>
-      {% endif %}
+      {% else %}
       <a href="{{ url_for('painel_colaborador') }}" class="block px-3 py-2 rounded-xl text-sm font-bold {{ 'bg-imceler-primary text-white' if request.endpoint == 'painel_colaborador' else 'text-imceler-accentHover hover:bg-imceler-accentSoft' }}">Registrar Meu Ponto</a>
+      {% endif %}
       <a href="{{ url_for('logout') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50">Encerrar Sessão</a>
     </div>
   </header>

@@ -172,8 +172,34 @@ def _seed_initial_data(db):
                 "dias": {},
                 "criado_em": agora,
             },
+            {
+                "codigo": "PJ_PRESTADOR",
+                "nome": "PJ (Prestador de Serviço — Sem Vínculo/Controle CLT)",
+                "tipo": "pj",
+                "carga_semanal_min": 0,
+                "intervalo_minimo_min": 0,
+                "dias": {},
+                "criado_em": agora,
+            },
         ]
         db.escalas.insert_many(escalas_padrao)
+    else:
+        # Garante que a opção de jornada PJ exista também em bancos já inicializados
+        db.escalas.update_one(
+            {"codigo": "PJ_PRESTADOR"},
+            {
+                "$setOnInsert": {
+                    "codigo": "PJ_PRESTADOR",
+                    "nome": "PJ (Prestador de Serviço — Sem Vínculo/Controle CLT)",
+                    "tipo": "pj",
+                    "carga_semanal_min": 0,
+                    "intervalo_minimo_min": 0,
+                    "dias": {},
+                    "criado_em": agora,
+                }
+            },
+            upsert=True,
+        )
 
     # Semente de Empresa Padrão
     empresa = db.empresas.find_one({})

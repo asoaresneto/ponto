@@ -8,6 +8,36 @@ from services.geocoding import extrair_info_geo_marcacao
 DIAS_SEMANA_PT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
+def usuario_eh_pj(usuario: dict | None, escala: dict | None = None) -> bool:
+    """Retorna True quando o usuário está vinculado como PJ (Prestador de Serviço)."""
+    if not usuario:
+        return False
+    if (usuario.get("tipo_vinculo") or "").strip().upper() == "PJ":
+        return True
+    if escala:
+        cod = (escala.get("codigo") or "").upper()
+        tp = (escala.get("tipo") or "").lower()
+        if tp == "pj" or cod.startswith("PJ"):
+            return True
+    return False
+
+
+def usuario_eh_isento_ponto(usuario: dict | None, escala: dict | None = None) -> tuple[bool, str]:
+    """
+    Determina se o usuário é isento de controle de jornada CLT e obrigatoriedade de batida:
+    - Perfil 'admin' -> isento ("ADMIN")
+    - Tipo de vínculo / jornada 'PJ' -> isento ("PJ")
+    - Demais colaboradores -> sujeitos à apuração CLT ("CLT")
+    """
+    if not usuario:
+        return (False, "CLT")
+    if usuario.get("perfil") == "admin":
+        return (True, "ADMIN")
+    if usuario_eh_pj(usuario, escala):
+        return (True, "PJ")
+    return (False, "CLT")
+
+
 def formatar_minutos(minutos: float | int, mostrar_sinal: bool = False) -> str:
     """Formata minutos inteiros/float para HH:MM ou +HH:MM / -HH:MM."""
     val = int(round(minutos))
@@ -62,7 +92,12 @@ def obter_jornada_prevista_dia(
     """
     Retorna (minutos_previstos, horarios_previstos, intervalo_minimo_min)
     para o colaborador em determinada data.
+    Usuários 'admin' ou 'PJ' têm jornada prevista zero (isentos de ponto CLT).
     """
+    isento, _ = usuario_eh_isento_ponto(usuario, escala)
+    if isento:
+        return (0, [], 0)
+
     if not escala:
         # Fallback 44h comercial Seg-Sex
         if dt_alvo.weekday() < 5 and not eh_feriado:
@@ -189,6 +224,7 @@ def calcular_dia_clt(
     eh_domingo = dt_alvo.weekday() == 6
     eh_feriado = feriado_doc is not None
     tipo_escala = escala.get("tipo", "semanal") if escala else "semanal"
+    isento_ponto, regime_vinculo = usuario_eh_isento_ponto(usuario, escala)
 
     min_previstos, horarios_previstos, intervalo_min_escala = obter_jornada_prevista_dia(
         escala, usuario, dt_alvo, eh_feriado
@@ -277,7 +313,7 @@ def calcular_dia_clt(
 
     alertas = []
     batida_impar = len(dts_ativas) % 2 != 0
-    if batida_impar and dt_alvo < hoje_sp:
+    if not isento_ponto and batida_impar and dt_alvo < hoje_sp:
         alertas.append(
             {
                 "codigo": "BATIDA_IMPAR",
@@ -297,7 +333,8 @@ def calcular_dia_clt(
         if fim > ini:
             dur_min = (fim - ini).total_seconds() / 60.0
             min_relogio_trabalhados += dur_min
-            min_relogio_noturnos += calcular_minutos_noturnos_relogio(ini, fim)
+            if not isento_ponto:
+                min_relogio_noturnos += calcular_minutos_noturnos_relogio(ini, fim)
 
         # Intervalo entre o fim de um par e início do próximo par (Intrajornada)
         if i + 2 < len(dts_ativas):
@@ -305,15 +342,14 @@ def calcular_dia_clt(
             if ini_prox > fim:
                 min_intervalo_total += (ini_prox - fim).total_seconds() / 60.0
 
-    # Hora noturna reduzida CLT (Art. 73 § 1º): 52m30s equivalem a 60m (fator 60 / 52.5 = 8/7)
-    # Acréscimo ficto noturno = min_relogio_noturnos * (7.5 / 52.5) = min_relogio_noturnos / 7
-    acrescimo_noturno_ficto = min_relogio_noturnos / 7.0
-    horas_noturnas_computadas = min_relogio_noturnos + acrescimo_noturno_ficto
+    # Hora noturna reduzida CLT (Art. 73 § 1º): aplica-se apenas a empregados CLT não isentos
+    acrescimo_noturno_ficto = (min_relogio_noturnos / 7.0) if not isento_ponto else 0.0
+    horas_noturnas_computadas = (min_relogio_noturnos + acrescimo_noturno_ficto) if not isento_ponto else 0.0
     min_trabalhados_brutos = min_relogio_trabalhados + acrescimo_noturno_ficto
 
     # Alerta de Interjornada (Art. 66 CLT: mínimo 11 horas consecutivas de descanso entre duas jornadas)
     interjornada_horas = None
-    if dts_ativas and saida_dia_anterior:
+    if not isento_ponto and dts_ativas and saida_dia_anterior:
         primeira_entrada = dts_ativas[0]
         diff_inter_h = (primeira_entrada - saida_dia_anterior).total_seconds() / 3600.0
         interjornada_horas = round(diff_inter_h, 2)
@@ -326,9 +362,8 @@ def calcular_dia_clt(
                 }
             )
 
-    # Alerta de Intrajornada (Art. 71 CLT)
-    # Jornada > 6h exige mínimo 60 min (ou limite da escala); Jornada > 4h até 6h exige mínimo 15 min.
-    if len(dts_ativas) >= 2 and (dt_alvo < hoje_sp or len(dts_ativas) >= 4):
+    # Alerta de Intrajornada (Art. 71 CLT) — somente regime CLT não isento
+    if not isento_ponto and len(dts_ativas) >= 2 and (dt_alvo < hoje_sp or len(dts_ativas) >= 4):
         if min_relogio_trabalhados > 360:
             minimo_exigido = max(60, intervalo_min_escala)
             if min_intervalo_total < (minimo_exigido - 5):  # tolerância operacional de intervalo
@@ -379,7 +414,10 @@ def calcular_dia_clt(
         len(dts_ativas) == 0 or (len(dts_ativas) < len(horarios_previstos) and batidas_ativas[-1]["tipo"] != "SAIDA")
     )
 
-    if dia_futuro:
+    if isento_ponto:
+        # Admin e PJ: isentos de controle de jornada CLT (zero atrasos, faltas, extras ou banco de horas)
+        saldo_dia_min = 0
+    elif dia_futuro:
         saldo_dia_min = 0
     elif em_andamento_hoje and min_efetivos_com_abono < min_previstos:
         # Enquanto o dia atual está em curso, não lança falta definitiva no banco de horas
@@ -403,7 +441,12 @@ def calcular_dia_clt(
     ultima_saida_dt = dts_ativas[-1] if len(dts_ativas) >= 2 and not batida_impar else None
 
     # Status amigável do dia
-    if dia_futuro:
+    if isento_ponto:
+        if regime_vinculo == "PJ":
+            status_dia = "PJ (Registrado)" if len(dts_ativas) > 0 else "PJ (Sem Controle CLT)"
+        else:
+            status_dia = "Isento (Admin)"
+    elif dia_futuro:
         status_dia = "Futuro"
     elif motivo_abono and min_efetivos_com_abono >= min_previstos:
         status_dia = "Abonado"
@@ -596,9 +639,9 @@ def apurar_espelho_mensal(usuario_id: ObjectId | str, ano: int, mes: int) -> dic
         {"usuario_id": usuario_id, "competencia": competencia}
     )
 
-    # No Banco de Horas (Art. 59 § 2º CLT), se ativo, compensa-se saldo positivo com negativo;
-    # horas 100% podem opcionalmente ir em dobro ou pagas em folha — exibimos ambos transparentemente.
-    banco_horas_ativo = bool(usuario.get("banco_horas_ativo", True))
+    # No Banco de Horas (Art. 59 § 2º CLT), isentos (Admin e PJ) não acumulam banco de horas CLT
+    isento_ponto, regime_vinculo = usuario_eh_isento_ponto(usuario, escala)
+    banco_horas_ativo = bool(usuario.get("banco_horas_ativo", True)) and not isento_ponto
 
     return {
         "competencia": competencia,
@@ -607,6 +650,9 @@ def apurar_espelho_mensal(usuario_id: ObjectId | str, ano: int, mes: int) -> dic
         "usuario": usuario,
         "empresa": empresa,
         "escala": escala,
+        "isento_ponto": isento_ponto,
+        "regime_vinculo": regime_vinculo,
+        "eh_pj": regime_vinculo == "PJ",
         "dias": dias_apurados,
         "aceite": aceite,
         "totais": {
@@ -629,7 +675,7 @@ def apurar_espelho_mensal(usuario_id: ObjectId | str, ano: int, mes: int) -> dic
             "fmt_atrasos": formatar_minutos(tot_atrasos),
             "fmt_noturno": formatar_minutos(tot_noturno),
             "fmt_saldo_banco": formatar_minutos(
-                tot_saldo_banco, mostrar_sinal=True
+                tot_saldo_banco if banco_horas_ativo else 0, mostrar_sinal=True
             ),
         },
     }

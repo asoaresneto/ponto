@@ -5,7 +5,7 @@ import zlib
 from bson import ObjectId
 from config import Config, now_sp
 from database import get_db
-from services.clt_engine import apurar_espelho_mensal
+from services.clt_engine import apurar_espelho_mensal, usuario_eh_isento_ponto
 
 
 def formatar_cpf(cpf: str) -> str:
@@ -28,11 +28,27 @@ def _crc16_kermit_hex(texto: str) -> str:
     return f"{crc:04X}"
 
 
+def _listar_ids_usuarios_clt(db, empresa_id: ObjectId) -> set[ObjectId]:
+    """
+    Retorna o conjunto de `_id` dos empregados efetivamente submetidos ao controle
+    de jornada CLT (excluindo usuários `admin` isentos e prestadores `PJ`).
+    """
+    escalas_map = {e["_id"]: e for e in db.escalas.find({})}
+    ids_clt: set[ObjectId] = set()
+    for u in db.usuarios.find({"empresa_id": empresa_id}):
+        esc = escalas_map.get(u.get("escala_id"))
+        isento, _ = usuario_eh_isento_ponto(u, esc)
+        if not isento:
+            ids_clt.add(u["_id"])
+    return ids_clt
+
+
 def exportar_afd_portaria671(
     empresa_id: ObjectId,
     data_inicio: str,
     data_fim: str,
     usuario_id: ObjectId | None = None,
+    apenas_clt: bool = True,
 ) -> str:
     """
     Gera o Arquivo Fonte de Dados (AFD) para REP-P nos moldes do Anexo III da
@@ -52,7 +68,14 @@ def exportar_afd_portaria671(
         "data_referencia": {"$gte": data_inicio, "$lte": data_fim},
     }
     if usuario_id:
-        filtro["usuario_id"] = usuario_id
+        if apenas_clt:
+            ids_clt = _listar_ids_usuarios_clt(db, empresa_id)
+            filtro["usuario_id"] = usuario_id if usuario_id in ids_clt else ObjectId("000000000000000000000000")
+        else:
+            filtro["usuario_id"] = usuario_id
+    elif apenas_clt:
+        ids_clt = list(_listar_ids_usuarios_clt(db, empresa_id))
+        filtro["usuario_id"] = {"$in": ids_clt}
 
     marcacoes = list(db.marcacoes_ponto.find(filtro).sort("nsr", 1))
     agora = now_sp().replace(microsecond=0)
@@ -141,6 +164,7 @@ def exportar_aej_csv(
     ano: int,
     mes: int,
     usuario_id: ObjectId | None = None,
+    apenas_clt: bool = True,
 ) -> str:
     """
     Gera o Arquivo Eletrônico de Jornada (AEJ - Programa de Tratamento de Registro de Ponto,
@@ -153,7 +177,12 @@ def exportar_aej_csv(
     if usuario_id:
         filtro_usr["_id"] = usuario_id
 
-    usuarios = list(db.usuarios.find(filtro_usr).sort("nome", 1))
+    usuarios_brutos = list(db.usuarios.find(filtro_usr).sort("nome", 1))
+    if apenas_clt:
+        ids_clt = _listar_ids_usuarios_clt(db, empresa_id)
+        usuarios = [u for u in usuarios_brutos if u["_id"] in ids_clt]
+    else:
+        usuarios = usuarios_brutos
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";")
 

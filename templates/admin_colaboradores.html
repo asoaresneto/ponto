@@ -6,11 +6,15 @@
      x-data="{
        modalColab: false,
        editando: false,
+       escalaPjId: '{{ escala_pj_id }}',
        form: {
          usuario_id: '', nome: '', cpf: '', pis_nis: '', email: '',
          cargo: '', departamento: '', matricula: '', data_admissao: '',
          perfil: 'colaborador', escala_id: '{{ escalas[0]._id if escalas else '' }}',
          banco_horas_ativo: true, ativo: true
+       },
+       ehIsentoOuPj() {
+         return this.form.perfil === 'admin' || (this.escalaPjId && this.form.escala_id === this.escalaPjId);
        },
        novoColaborador() {
          this.editando = false;
@@ -89,9 +93,10 @@
         <thead class="bg-imceler-primary text-white uppercase font-semibold">
           <tr>
             <th class="px-4 py-3 text-left">Nome / Cargo</th>
+            <th class="px-4 py-3 text-left">Vínculo / Perfil</th>
             <th class="px-4 py-3 text-left">CPF / PIS</th>
             <th class="px-4 py-3 text-left">Admissão</th>
-            <th class="px-4 py-3 text-left">Escala de Trabalho</th>
+            <th class="px-4 py-3 text-left">Tipo de Jornada / Escala</th>
             <th class="px-4 py-3 text-center">Banco Horas</th>
             <th class="px-4 py-3 text-center">Status</th>
             <th class="px-4 py-3 text-right">Ações</th>
@@ -102,18 +107,37 @@
           <tr class="hover:bg-imceler-accentSoft/40">
             <td class="px-4 py-3">
               <p class="font-bold text-imceler-primary text-sm">{{ c.nome }}</p>
-              <p class="text-slate-500">{{ c.cargo or '-' }} • <span class="uppercase font-bold text-[10px] text-imceler-accentHover">{{ c.perfil }}</span></p>
+              <p class="text-slate-500">{{ c.cargo or '-' }}</p>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              {% if c.perfil == 'admin' %}
+              <span class="px-2.5 py-0.5 rounded-full bg-imceler-primary text-white font-bold text-[11px]">Admin (Isento Ponto)</span>
+              {% elif c._eh_pj %}
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[11px]">PJ (Prestador)</span>
+              {% else %}
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">CLT</span>
+              {% endif %}
             </td>
             <td class="px-4 py-3 font-mono">
               <p class="text-slate-800">{{ formatar_cpf(c.cpf) }}</p>
               <p class="text-slate-400">PIS: {{ c.pis_nis or '-' }}</p>
             </td>
             <td class="px-4 py-3 font-mono text-slate-700">{{ c.data_admissao or '-' }}</td>
-            <td class="px-4 py-3 text-slate-700 max-w-xs truncate">{{ escalas_map.get(c.escala_id|string, '44h Padrão') }}</td>
+            <td class="px-4 py-3 text-slate-700 max-w-xs truncate">
+              {% if c.perfil == 'admin' %}
+                <span class="text-slate-400 italic">Isento de marcação de ponto</span>
+              {% else %}
+                {{ escalas_map.get(c.escala_id|string, '44h Padrão') }}
+              {% endif %}
+            </td>
             <td class="px-4 py-3 text-center">
+              {% if c._isento_ponto %}
+              <span class="px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">N/A ({{ 'PJ' if c._eh_pj else 'Isento' }})</span>
+              {% else %}
               <span class="px-2.5 py-0.5 rounded-full font-bold {{ 'bg-imceler-accentSoft text-imceler-primary' if c.banco_horas_ativo else 'bg-slate-100 text-slate-600' }}">
                 {{ 'Ativo' if c.banco_horas_ativo else 'Inativo' }}
               </span>
+              {% endif %}
             </td>
             <td class="px-4 py-3 text-center">
               <span class="px-2.5 py-0.5 rounded-full font-bold {{ 'bg-emerald-100 text-emerald-800' if c.ativo else 'bg-rose-100 text-rose-800' }}">
@@ -121,8 +145,12 @@
               </span>
             </td>
             <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+              {% if c.perfil != 'admin' %}
               <a href="{{ url_for('admin_espelho', usuario_id=c._id) }}"
                  class="text-slate-700 hover:text-imceler-primary font-bold underline">Espelho</a>
+              {% else %}
+              <span class="text-slate-300 text-[11px]" title="Perfil Admin é isento de controle de ponto">Isento</span>
+              {% endif %}
               <button type="button"
                       @click='editarColaborador({{ {
                         "usuario_id": c._id|string,
@@ -226,21 +254,29 @@
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-xs font-bold text-imceler-primary mb-1">Escala de Trabalho Contratual (CLT)</label>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Tipo de Jornada / Vínculo (CLT ou PJ)</label>
             <select name="escala_id" x-model="form.escala_id"
-                    class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white focus:border-imceler-primary outline-none">
+                    :disabled="form.perfil === 'admin'"
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white focus:border-imceler-primary outline-none disabled:bg-slate-100 disabled:text-slate-400">
               {% for e in escalas %}
               <option value="{{ e._id }}">{{ e.nome }}</option>
               {% endfor %}
             </select>
+            <input type="hidden" name="escala_id" :value="form.escala_id" x-bind:disabled="form.perfil !== 'admin'" />
+            <p x-show="form.perfil === 'admin'" class="text-[11px] text-imceler-accentHover font-semibold mt-1">
+              ✓ Perfil Admin selecionado: usuário terá acesso total ao painel e ficará automaticamente isento de bater ponto e do cálculo de banco de horas.
+            </p>
+            <p x-show="form.perfil !== 'admin' && escalaPjId && form.escala_id === escalaPjId" class="text-[11px] text-amber-700 font-semibold mt-1">
+              ✓ Vínculo PJ selecionado: sem obrigatoriedade de batida, sem cálculo de faltas/extras/banco de horas CLT e filtrado das exportações fiscais AFD/AEJ.
+            </p>
           </div>
 
           <div>
             <label class="block text-xs font-bold text-imceler-primary mb-1">Perfil de Acesso</label>
             <select name="perfil" x-model="form.perfil"
                     class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white focus:border-imceler-primary outline-none">
-              <option value="colaborador">Colaborador (Registro de Ponto)</option>
-              <option value="admin">Administrador / Gestor RH</option>
+              <option value="colaborador">Colaborador / Prestador (Painel de Ponto)</option>
+              <option value="admin">Admin — Gestor / RH (Acesso Total • Isento de Ponto)</option>
             </select>
           </div>
 
@@ -254,10 +290,12 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-6 pt-2">
-          <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold"
+                 :class="ehIsentoOuPj() ? 'text-slate-400 cursor-not-allowed' : 'text-slate-700'">
             <input type="checkbox" name="banco_horas_ativo" x-model="form.banco_horas_ativo"
-                   class="rounded border-slate-300 text-imceler-primary focus:ring-imceler-accent" />
-            <span>Banco de Horas Ativo (Art. 59 § 2º CLT)</span>
+                   :disabled="ehIsentoOuPj()"
+                   class="rounded border-slate-300 text-imceler-primary focus:ring-imceler-accent disabled:opacity-50" />
+            <span x-text="ehIsentoOuPj() ? 'Banco de Horas CLT Não Aplicável (Admin / PJ)' : 'Banco de Horas Ativo (Art. 59 § 2º CLT)'"></span>
           </label>
           <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
             <input type="checkbox" name="ativo" x-model="form.ativo"

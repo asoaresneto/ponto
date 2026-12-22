@@ -10,11 +10,11 @@
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
       <form method="GET" action="{{ url_for('admin_espelho') }}" class="flex flex-wrap items-end gap-3">
         <div>
-          <label class="block text-xs font-bold text-imceler-primary mb-1">Colaborador</label>
-          <select name="usuario_id" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white min-w-[240px] focus:border-imceler-primary outline-none">
+          <label class="block text-xs font-bold text-imceler-primary mb-1">Colaborador / Prestador (Admins ocultos por isenção)</label>
+          <select name="usuario_id" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white min-w-[260px] focus:border-imceler-primary outline-none">
             {% for c in colaboradores %}
             <option value="{{ c._id }}" {{ 'selected' if (c._id|string) == usuario_id_sel else '' }}>
-              {{ c.nome }} ({{ formatar_cpf(c.cpf) }})
+              [{{ c._regime_vinculo }}] {{ c.nome }} ({{ formatar_cpf(c.cpf) }})
             </option>
             {% endfor %}
           </select>
@@ -39,24 +39,27 @@
       </form>
 
       {% if espelho %}
-      <!-- Botões de Exportação Legal Portaria 671/2021 -->
+      <!-- Botões de Exportação Legal Portaria 671/2021 (AFD e AEJ filtram apenas CLT automaticamente) -->
       <div class="flex flex-wrap items-center gap-2">
         <a href="{{ url_for('admin_exportar_espelho_pdf', usuario_id=usuario_id_sel, ano=ano_sel, mes=mes_sel) }}"
            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-imceler-accent hover:bg-imceler-accentHover hover:text-white text-imceler-dark text-xs font-extrabold shadow-sm transition">
-          <i data-lucide="file-down" class="w-4 h-4"></i> PDF Espelho de Ponto
+          <i data-lucide="file-down" class="w-4 h-4"></i> PDF Espelho / Frequência
         </a>
         <a href="{{ url_for('admin_exportar_afd', ano=ano_sel, mes=mes_sel, todos=1) }}"
+           title="Exporta apenas marcações de empregados CLT (ignora PJ e Admin)"
            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-imceler-accentSoft hover:border-imceler-accent text-imceler-primary text-xs font-bold transition">
-          <i data-lucide="file-code" class="w-4 h-4 text-imceler-accentHover"></i> TXT (AFD Portaria 671)
+          <i data-lucide="file-code" class="w-4 h-4 text-imceler-accentHover"></i> TXT (AFD CLT 671)
         </a>
+        {% if espelho.regime_vinculo == 'CLT' %}
         <a href="{{ url_for('admin_exportar_aej', ano=ano_sel, mes=mes_sel, usuario_id=usuario_id_sel) }}"
            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-imceler-accentSoft hover:border-imceler-accent text-imceler-primary text-xs font-bold transition">
           <i data-lucide="table" class="w-4 h-4 text-imceler-accentHover"></i> CSV/TXT (AEJ)
         </a>
+        {% endif %}
         <a href="{{ url_for('admin_exportar_aej', ano=ano_sel, mes=mes_sel, todos=1) }}"
            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-imceler-light hover:bg-imceler-accentSoft text-imceler-primary text-xs font-bold transition"
-           title="Exportar AEJ consolidado de toda a empresa na competência">
-          AEJ Empresa
+           title="Exportar AEJ consolidado apenas dos empregados CLT da empresa na competência">
+          AEJ Empresa (CLT)
         </a>
       </div>
       {% endif %}
@@ -98,12 +101,19 @@
     </div>
   </div>
 
-  <!-- Info de Assinatura Eletrônica e Escala -->
+  <!-- Info de Assinatura Eletrônica, Vínculo e Escala -->
   <div class="bg-white rounded-2xl border border-slate-200 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-    <div class="text-slate-600">
-      <strong class="text-imceler-primary">Colaborador:</strong> {{ espelho.usuario.nome }} •
-      <strong class="text-imceler-primary">Escala:</strong> {{ espelho.escala.nome if espelho.escala else '44h Padrão' }} •
-      <strong class="text-imceler-primary">Admissão:</strong> {{ espelho.usuario.data_admissao or '-' }}
+    <div class="text-slate-600 flex flex-wrap items-center gap-2">
+      <span><strong class="text-imceler-primary">Nome:</strong> {{ espelho.usuario.nome }}</span>
+      {% if espelho.regime_vinculo == 'PJ' %}
+      <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold">Vínculo PJ (Sem Controle CLT)</span>
+      {% elif espelho.regime_vinculo == 'ADMIN' %}
+      <span class="px-2.5 py-0.5 rounded-full bg-imceler-primary text-white font-bold">Perfil Admin (Isento de Ponto)</span>
+      {% else %}
+      <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Vínculo CLT</span>
+      {% endif %}
+      <span>• <strong class="text-imceler-primary">Jornada:</strong> {{ espelho.escala.nome if espelho.escala else '44h Padrão' }}</span>
+      <span>• <strong class="text-imceler-primary">Início/Admissão:</strong> {{ espelho.usuario.data_admissao or '-' }}</span>
     </div>
     <div>
       {% if espelho.aceite %}

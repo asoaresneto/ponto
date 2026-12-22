@@ -42,7 +42,12 @@
         </div>
       </div>
       <p class="text-3xl font-bold text-imceler-primary mt-3">{{ trabalhando_agora|length }}</p>
-      <p class="text-xs text-slate-500 mt-1">de {{ total_ativos }} colaborador(es) ativo(s)</p>
+      <p class="text-xs text-slate-500 mt-1">
+        de {{ total_ativos }} colaborador(es) CLT ativo(s)
+        {% if total_pjs > 0 or total_admins_isentos > 0 %}
+        <span class="block text-[11px] text-slate-400">({{ total_admins_isentos }} Admin isento • {{ total_pjs }} PJ)</span>
+        {% endif %}
+      </p>
     </div>
 
     <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
@@ -64,7 +69,7 @@
         </div>
       </div>
       <p class="text-3xl font-bold text-imceler-primary mt-3">{{ ausentes_atrasados|length }}</p>
-      <p class="text-xs text-slate-500 mt-1">Previstos na escala de hoje sem entrada</p>
+      <p class="text-xs text-slate-500 mt-1">Previstos na escala CLT hoje (ignora Admin e PJ)</p>
     </div>
 
     <a href="{{ url_for('admin_ajustes') }}" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-imceler-accent shadow-sm transition block">

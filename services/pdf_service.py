@@ -251,11 +251,17 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
     usr = espelho["usuario"]
     esc = espelho["escala"]
     tot = espelho["totais"]
+    regime_vinc = espelho.get("regime_vinculo", "CLT")
+    rotulo_vinculo = (
+        "PJ (Prestador de Serviço — Sem Vínculo CLT)"
+        if regime_vinc == "PJ"
+        else ("Administrador / Gestor (Isento de Ponto)" if regime_vinc == "ADMIN" else "Empregado CLT")
+    )
 
     elementos = []
     elementos.append(
         Paragraph(
-            f"ESPELHO DE PONTO ELETRÔNICO (Portaria MTP nº 671/2021) — Competência: {espelho['mes']:02d}/{espelho['ano']}",
+            f"ESPELHO DE PONTO / FREQUÊNCIA ({'Portaria MTP nº 671/2021' if regime_vinc == 'CLT' else rotulo_vinculo}) — Competência: {espelho['mes']:02d}/{espelho['ano']}",
             st_titulo,
         )
     )
@@ -263,16 +269,16 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
     cab_dados = [
         [
             Paragraph(
-                f"<b>Empregador:</b> {emp.get('razao_social', '')}<br/>"
+                f"<b>Empregador / Contratante:</b> {emp.get('razao_social', '')}<br/>"
                 f"<b>CNPJ:</b> {formatar_cnpj(emp.get('cnpj', ''))} &nbsp;&nbsp; <b>CEI/CNO:</b> {emp.get('cei_cno') or '-'}<br/>"
                 f"<b>Endereço:</b> {emp.get('endereco', '-')}",
                 st_info,
             ),
             Paragraph(
-                f"<b>Colaborador:</b> {usr.get('nome', '')} &nbsp;&nbsp; <b>Matrícula:</b> {usr.get('matricula') or '-'}<br/>"
+                f"<b>Nome:</b> {usr.get('nome', '')} &nbsp;&nbsp; <b>Vínculo:</b> {rotulo_vinculo}<br/>"
                 f"<b>CPF:</b> {formatar_cpf(usr.get('cpf', ''))} &nbsp;&nbsp; <b>PIS/NIS:</b> {usr.get('pis_nis') or '-'}<br/>"
-                f"<b>Cargo:</b> {usr.get('cargo') or '-'} &nbsp;&nbsp; <b>Admissão:</b> {usr.get('data_admissao') or '-'}<br/>"
-                f"<b>Escala Contratual:</b> {esc['nome'] if esc else '44h Semanais Padrão'}",
+                f"<b>Cargo:</b> {usr.get('cargo') or '-'} &nbsp;&nbsp; <b>Início/Admissão:</b> {usr.get('data_admissao') or '-'}<br/>"
+                f"<b>Jornada / Escala:</b> {esc['nome'] if esc else '44h Semanais Padrão'}",
                 st_info,
             ),
         ]

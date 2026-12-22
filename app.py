@@ -33,7 +33,12 @@ from werkzeug.utils import secure_filename
 from config import Config, now_sp
 from database import clean_digits, get_db, init_db
 from services.audit_service import registrar_auditoria
-from services.clt_engine import apurar_espelho_mensal, formatar_minutos
+from services.clt_engine import (
+    apurar_espelho_mensal,
+    formatar_minutos,
+    usuario_eh_isento_ponto,
+    usuario_eh_pj,
+)
 from services.geocoding import extrair_info_geo_marcacao
 from services.export_service import (
     exportar_aej_csv,
@@ -331,6 +336,17 @@ def create_app() -> Flask:
     @app.route("/api/ponto/bater", methods=["POST"])
     @login_required
     def api_bater_ponto():
+        if current_user.is_admin:
+            return (
+                jsonify(
+                    {
+                        "ok": False,
+                        "erro": "Usuários com perfil Administrador são isentos de registro de ponto.",
+                    }
+                ),
+                403,
+            )
+
         dados = request.get_json(silent=True) or request.form.to_dict()
         tipo_solicitado = dados.get("tipo") or None
         lat = dados.get("latitude")
@@ -584,12 +600,26 @@ def create_app() -> Flask:
         hora_atual_min = agora.hour * 60 + agora.minute
 
         empresa = db.empresas.find_one({"_id": current_user.empresa_id})
-        colaboradores = list(
+        todos_usuarios_ativos = list(
             db.usuarios.find(
                 {"empresa_id": current_user.empresa_id, "ativo": True}
             ).sort("nome", 1)
         )
         escalas_map = {e["_id"]: e for e in db.escalas.find({})}
+
+        # Separa o quadro: apenas colaboradores CLT participam de presença obrigatória e alertas de ausência/atraso
+        colaboradores_clt = []
+        total_admins_isentos = 0
+        total_pjs = 0
+        for u in todos_usuarios_ativos:
+            esc_u = escalas_map.get(u.get("escala_id"))
+            isento_u, regime_u = usuario_eh_isento_ponto(u, esc_u)
+            if regime_u == "ADMIN":
+                total_admins_isentos += 1
+            elif regime_u == "PJ":
+                total_pjs += 1
+            else:
+                colaboradores_clt.append(u)
 
         batidas_hoje = list(
             db.marcacoes_ponto.find(
@@ -605,7 +635,7 @@ def create_app() -> Flask:
         encerraram_jornada = []
         ausentes_atrasados = []
 
-        for col in colaboradores:
+        for col in colaboradores_clt:
             b_col = por_usuario.get(col["_id"], [])
             esc = escalas_map.get(col.get("escala_id"))
             dia_cfg = (esc.get("dias", {}).get(str(agora.weekday()), {}) if esc else {})
@@ -618,6 +648,7 @@ def create_app() -> Flask:
                     "ultima_batida": ultima["hora_formatada"],
                     "qtd_batidas": len(b_col),
                     "escala_nome": esc["nome"] if esc else "44h Padrão",
+                    "regime": "CLT",
                 }
                 if tp in ("ENTRADA", "FIM_INTERVALO"):
                     trabalhando_agora.append(item)
@@ -659,7 +690,9 @@ def create_app() -> Flask:
         return render_template(
             "admin_dashboard.html",
             empresa=empresa,
-            total_ativos=len(colaboradores),
+            total_ativos=len(colaboradores_clt),
+            total_admins_isentos=total_admins_isentos,
+            total_pjs=total_pjs,
             trabalhando_agora=trabalhando_agora,
             em_intervalo=em_intervalo,
             encerraram_jornada=encerraram_jornada,
@@ -738,8 +771,28 @@ def create_app() -> Flask:
             if perfil not in ("admin", "colaborador"):
                 perfil = "colaborador"
             escala_id_str = request.form.get("escala_id")
-            escala_oid = ObjectId(escala_id_str) if escala_id_str else None
-            banco_horas_ativo = request.form.get("banco_horas_ativo") == "on"
+            escala_oid = None
+            escala_doc_sel = None
+            if escala_id_str == "PJ" or escala_id_str == "PJ_PRESTADOR":
+                escala_doc_sel = db.escalas.find_one({"codigo": "PJ_PRESTADOR"})
+                escala_oid = escala_doc_sel["_id"] if escala_doc_sel else None
+            elif escala_id_str:
+                try:
+                    escala_oid = ObjectId(escala_id_str)
+                    escala_doc_sel = db.escalas.find_one({"_id": escala_oid})
+                except Exception:
+                    escala_oid = None
+
+            eh_pj_sel = (
+                escala_doc_sel is not None
+                and (
+                    escala_doc_sel.get("tipo") == "pj"
+                    or (escala_doc_sel.get("codigo") or "").startswith("PJ")
+                )
+            )
+            tipo_vinculo = "PJ" if eh_pj_sel else "CLT"
+            isento_sel = (perfil == "admin") or eh_pj_sel
+            banco_horas_ativo = (request.form.get("banco_horas_ativo") == "on") and not isento_sel
             ativo = request.form.get("ativo") == "on"
             senha = request.form.get("senha") or ""
 
@@ -757,6 +810,7 @@ def create_app() -> Flask:
                 "matricula": matricula,
                 "data_admissao": data_admissao,
                 "perfil": perfil,
+                "tipo_vinculo": tipo_vinculo,
                 "escala_id": escala_oid,
                 "banco_horas_ativo": banco_horas_ativo,
                 "ativo": ativo,
@@ -801,10 +855,22 @@ def create_app() -> Flask:
 
         empresa = db.empresas.find_one({"_id": current_user.empresa_id})
         escalas = list(db.escalas.find({}).sort("nome", 1))
+        # Ordena deixando escalas CLT primeiro e PJ ao final da lista
+        escalas.sort(key=lambda e: (1 if e.get("tipo") == "pj" else 0, e.get("nome", "")))
         escalas_map = {str(e["_id"]): e["nome"] for e in escalas}
+        escalas_obj_map = {e["_id"]: e for e in escalas}
+        escala_pj = next((e for e in escalas if e.get("tipo") == "pj"), None)
+
         colaboradores = list(
             db.usuarios.find({"empresa_id": current_user.empresa_id}).sort("nome", 1)
         )
+        for c in colaboradores:
+            esc_c = escalas_obj_map.get(c.get("escala_id"))
+            isento_c, regime_c = usuario_eh_isento_ponto(c, esc_c)
+            c["_isento_ponto"] = isento_c
+            c["_regime_vinculo"] = regime_c
+            c["_eh_pj"] = usuario_eh_pj(c, esc_c)
+
         feriados = list(
             db.feriados.find(
                 {"$or": [{"empresa_id": None}, {"empresa_id": current_user.empresa_id}]}
@@ -816,6 +882,7 @@ def create_app() -> Flask:
             empresa=empresa,
             escalas=escalas,
             escalas_map=escalas_map,
+            escala_pj_id=str(escala_pj["_id"]) if escala_pj else "",
             colaboradores=colaboradores,
             feriados=feriados,
         )
@@ -827,13 +894,43 @@ def create_app() -> Flask:
         agora = now_sp()
         ano = int(request.args.get("ano", agora.year))
         mes = int(request.args.get("mes", agora.month))
-        colaboradores = list(
+        incluir_isentos = request.args.get("incluir_isentos") == "1"
+
+        escalas_obj_map = {e["_id"]: e for e in db.escalas.find({})}
+        todos_usuarios = list(
             db.usuarios.find({"empresa_id": current_user.empresa_id}).sort("nome", 1)
         )
 
+        colaboradores_clt = []
+        usuarios_pj_isentos = []
+        for u in todos_usuarios:
+            esc_u = escalas_obj_map.get(u.get("escala_id"))
+            isento_u, regime_u = usuario_eh_isento_ponto(u, esc_u)
+            u["_isento_ponto"] = isento_u
+            u["_regime_vinculo"] = regime_u
+            if regime_u == "CLT":
+                colaboradores_clt.append(u)
+            elif regime_u == "PJ":
+                usuarios_pj_isentos.append(u)
+            elif incluir_isentos:
+                # Admins só aparecem na listagem do espelho se o filtro "incluir_isentos=1" for marcado
+                usuarios_pj_isentos.append(u)
+
+        # Lista padrão do seletor: empregados CLT + prestadores PJ (identificados com [PJ]); Admins ficam ocultos por padrão (isentos de ponto)
+        colaboradores = colaboradores_clt + usuarios_pj_isentos
+
         usuario_id_sel = request.args.get("usuario_id")
-        if not usuario_id_sel and colaboradores:
-            usuario_id_sel = str(colaboradores[0]["_id"])
+        ids_disponiveis = {str(c["_id"]) for c in colaboradores}
+        if not usuario_id_sel or (
+            usuario_id_sel not in ids_disponiveis
+            and not db.usuarios.find_one({"_id": ObjectId(usuario_id_sel), "empresa_id": current_user.empresa_id})
+        ):
+            if colaboradores_clt:
+                usuario_id_sel = str(colaboradores_clt[0]["_id"])
+            elif colaboradores:
+                usuario_id_sel = str(colaboradores[0]["_id"])
+            else:
+                usuario_id_sel = None
 
         espelho = (
             apurar_espelho_mensal(usuario_id_sel, ano, mes)
@@ -844,6 +941,7 @@ def create_app() -> Flask:
         return render_template(
             "admin_espelho.html",
             colaboradores=colaboradores,
+            incluir_isentos=incluir_isentos,
             usuario_id_sel=usuario_id_sel,
             ano_sel=ano,
             mes_sel=mes,
@@ -894,11 +992,13 @@ def create_app() -> Flask:
             if (usuario_id_str and not todos)
             else None
         )
+        apenas_clt = request.args.get("incluir_nao_clt") != "1"
         conteudo_afd = exportar_afd_portaria671(
             empresa_id=current_user.empresa_id,
             data_inicio=dt_ini,
             data_fim=dt_fim,
             usuario_id=uid,
+            apenas_clt=apenas_clt,
         )
 
         registrar_auditoria(
@@ -929,11 +1029,13 @@ def create_app() -> Flask:
             if (usuario_id_str and not todos)
             else None
         )
+        apenas_clt = request.args.get("incluir_nao_clt") != "1"
         conteudo_aej = exportar_aej_csv(
             empresa_id=current_user.empresa_id,
             ano=ano,
             mes=mes,
             usuario_id=uid,
+            apenas_clt=apenas_clt,
         )
 
         registrar_auditoria(
