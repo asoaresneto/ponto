@@ -11,6 +11,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 from config import Config, now_sp
+from services.clt_engine import formatar_data_br
 from services.export_service import formatar_cnpj, formatar_cpf
 from services.geocoding import extrair_info_geo_marcacao
 
@@ -277,7 +278,8 @@ def gerar_pdf_espelho_mensal(espelho: dict) -> bytes:
             Paragraph(
                 f"<b>Nome:</b> {usr.get('nome', '')} &nbsp;&nbsp; <b>Vínculo:</b> {rotulo_vinculo}<br/>"
                 f"<b>CPF:</b> {formatar_cpf(usr.get('cpf', ''))} &nbsp;&nbsp; <b>PIS/NIS:</b> {usr.get('pis_nis') or '-'}<br/>"
-                f"<b>Cargo:</b> {usr.get('cargo') or '-'} &nbsp;&nbsp; <b>Início/Admissão:</b> {usr.get('data_admissao') or '-'}<br/>"
+                f"<b>Cargo:</b> {usr.get('cargo') or '-'} &nbsp;&nbsp; <b>Início Registro:</b> {formatar_data_br(usr.get('data_inicio_registro') or usr.get('data_admissao'))}"
+                f"{(' &nbsp;&nbsp; <b>Nasc.:</b> ' + formatar_data_br(usr.get('data_nascimento'))) if usr.get('data_nascimento') else ''}<br/>"
                 f"<b>Jornada / Escala:</b> {esc['nome'] if esc else '44h Semanais Padrão'}",
                 st_info,
             ),

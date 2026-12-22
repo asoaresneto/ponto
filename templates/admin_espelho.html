@@ -113,7 +113,10 @@
       <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Vínculo CLT</span>
       {% endif %}
       <span>• <strong class="text-imceler-primary">Jornada:</strong> {{ espelho.escala.nome if espelho.escala else '44h Padrão' }}</span>
-      <span>• <strong class="text-imceler-primary">Início/Admissão:</strong> {{ espelho.usuario.data_admissao or '-' }}</span>
+      <span>• <strong class="text-imceler-primary">Início de Registro:</strong> {{ formatar_data_br(espelho.usuario.data_inicio_registro or espelho.usuario.data_admissao) }}</span>
+      {% if espelho.usuario.data_nascimento %}
+      <span>• <strong class="text-imceler-primary">Nascimento:</strong> {{ formatar_data_br(espelho.usuario.data_nascimento) }}</span>
+      {% endif %}
     </div>
     <div>
       {% if espelho.aceite %}

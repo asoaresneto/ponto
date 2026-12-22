@@ -9,7 +9,8 @@
        escalaPjId: '{{ escala_pj_id }}',
        form: {
          usuario_id: '', nome: '', cpf: '', pis_nis: '', email: '',
-         cargo: '', departamento: '', matricula: '', data_admissao: '',
+         cargo: '', departamento: '', matricula: '',
+         data_nascimento: '', data_inicio_registro: '',
          perfil: 'colaborador', escala_id: '{{ escalas[0]._id if escalas else '' }}',
          banco_horas_ativo: true, ativo: true
        },
@@ -20,7 +21,9 @@
          this.editando = false;
          this.form = {
            usuario_id: '', nome: '', cpf: '', pis_nis: '', email: '',
-           cargo: '', departamento: '', matricula: '', data_admissao: '{{ agora_servidor.strftime("%Y-%m-%d") }}',
+           cargo: '', departamento: '', matricula: '',
+           data_nascimento: '',
+           data_inicio_registro: '{{ agora_servidor.strftime("%Y-%m-%d") }}',
            perfil: 'colaborador', escala_id: '{{ escalas[0]._id if escalas else '' }}',
            banco_horas_ativo: true, ativo: true
          };
@@ -95,7 +98,8 @@
             <th class="px-4 py-3 text-left">Nome / Cargo</th>
             <th class="px-4 py-3 text-left">Vínculo / Perfil</th>
             <th class="px-4 py-3 text-left">CPF / PIS</th>
-            <th class="px-4 py-3 text-left">Admissão</th>
+            <th class="px-4 py-3 text-left">Nascimento</th>
+            <th class="px-4 py-3 text-left">Início Registro</th>
             <th class="px-4 py-3 text-left">Tipo de Jornada / Escala</th>
             <th class="px-4 py-3 text-center">Banco Horas</th>
             <th class="px-4 py-3 text-center">Status</th>
@@ -122,7 +126,8 @@
               <p class="text-slate-800">{{ formatar_cpf(c.cpf) }}</p>
               <p class="text-slate-400">PIS: {{ c.pis_nis or '-' }}</p>
             </td>
-            <td class="px-4 py-3 font-mono text-slate-700">{{ c.data_admissao or '-' }}</td>
+            <td class="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">{{ formatar_data_br(c._data_nascimento_iso) }}</td>
+            <td class="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">{{ formatar_data_br(c._data_inicio_iso) }}</td>
             <td class="px-4 py-3 text-slate-700 max-w-xs truncate">
               {% if c.perfil == 'admin' %}
                 <span class="text-slate-400 italic">Isento de marcação de ponto</span>
@@ -161,7 +166,8 @@
                         "cargo": c.cargo or "",
                         "departamento": c.departamento or "",
                         "matricula": c.matricula or "",
-                        "data_admissao": c.data_admissao or "",
+                        "data_nascimento": c._data_nascimento_iso or "",
+                        "data_inicio_registro": c._data_inicio_iso or "",
                         "perfil": c.perfil or "colaborador",
                         "escala_id": c.escala_id|string if c.escala_id else "",
                         "banco_horas_ativo": c.banco_horas_ativo|default(true),
@@ -242,14 +248,19 @@
                    class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
 
-          <div>
+          <div class="sm:col-span-2">
             <label class="block text-xs font-bold text-imceler-primary mb-1">Cargo / Função</label>
             <input type="text" name="cargo" x-model="form.cargo"
                    class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-imceler-primary mb-1">Data de Admissão</label>
-            <input type="date" name="data_admissao" x-model="form.data_admissao"
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Data de Nascimento (Aniversário)</label>
+            <input type="date" name="data_nascimento" x-model="form.data_nascimento"
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-imceler-primary mb-1">Data de Início de Registro (Admissão)</label>
+            <input type="date" name="data_inicio_registro" x-model="form.data_inicio_registro"
                    class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
           </div>
 

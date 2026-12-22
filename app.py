@@ -35,7 +35,10 @@ from database import clean_digits, get_db, init_db
 from services.audit_service import registrar_auditoria
 from services.clt_engine import (
     apurar_espelho_mensal,
+    formatar_data_br,
     formatar_minutos,
+    normalizar_data_iso,
+    obter_data_inicio_efetiva,
     usuario_eh_isento_ponto,
     usuario_eh_pj,
 )
@@ -154,6 +157,7 @@ def create_app() -> Flask:
             "formatar_cpf": formatar_cpf,
             "formatar_cnpj": formatar_cnpj,
             "formatar_minutos": formatar_minutos,
+            "formatar_data_br": formatar_data_br,
             "extrair_geo": extrair_info_geo_marcacao,
             "agora_servidor": agora,
             "software_nome": Config.REP_SOFTWARE_NOME,
@@ -636,6 +640,7 @@ def create_app() -> Flask:
         ausentes_atrasados = []
 
         for col in colaboradores_clt:
+            dt_ini_col = obter_data_inicio_efetiva(col)
             b_col = por_usuario.get(col["_id"], [])
             esc = escalas_map.get(col.get("escala_id"))
             dia_cfg = (esc.get("dias", {}).get(str(agora.weekday()), {}) if esc else {})
@@ -657,6 +662,9 @@ def create_app() -> Flask:
                 else:
                     encerraram_jornada.append(item)
             else:
+                # Se a data de início de registro for futura em relação a hoje, não contabiliza ausência/pendência
+                if dt_ini_col and agora.date() < dt_ini_col:
+                    continue
                 # Verifica se deveria estar trabalhando hoje e se já passou da tolerância de 5 min da entrada
                 horarios = dia_cfg.get("horarios", []) if dia_cfg.get("ativo") else []
                 atrasado = False
@@ -766,7 +774,13 @@ def create_app() -> Flask:
             cargo = (request.form.get("cargo") or "").strip()
             departamento = (request.form.get("departamento") or "").strip()
             matricula = (request.form.get("matricula") or "").strip()
-            data_admissao = (request.form.get("data_admissao") or "").strip()
+            data_nascimento = normalizar_data_iso(request.form.get("data_nascimento"))
+            data_inicio_raw = (
+                request.form.get("data_inicio_registro")
+                if "data_inicio_registro" in request.form
+                else request.form.get("data_admissao")
+            )
+            data_inicio_registro = normalizar_data_iso(data_inicio_raw)
             perfil = request.form.get("perfil", "colaborador")
             if perfil not in ("admin", "colaborador"):
                 perfil = "colaborador"
@@ -808,7 +822,9 @@ def create_app() -> Flask:
                 "cargo": cargo,
                 "departamento": departamento,
                 "matricula": matricula,
-                "data_admissao": data_admissao,
+                "data_nascimento": data_nascimento,
+                "data_inicio_registro": data_inicio_registro,
+                "data_admissao": data_inicio_registro,
                 "perfil": perfil,
                 "tipo_vinculo": tipo_vinculo,
                 "escala_id": escala_oid,
@@ -870,6 +886,10 @@ def create_app() -> Flask:
             c["_isento_ponto"] = isento_c
             c["_regime_vinculo"] = regime_c
             c["_eh_pj"] = usuario_eh_pj(c, esc_c)
+            c["_data_nascimento_iso"] = normalizar_data_iso(c.get("data_nascimento"))
+            c["_data_inicio_iso"] = normalizar_data_iso(
+                c.get("data_inicio_registro") or c.get("data_admissao")
+            )
 
         feriados = list(
             db.feriados.find(

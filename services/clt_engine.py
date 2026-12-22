@@ -8,6 +8,53 @@ from services.geocoding import extrair_info_geo_marcacao
 DIAS_SEMANA_PT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
+def normalizar_data_iso(valor: str | None) -> str:
+    """
+    Normaliza uma string de data opcional para o formato padronizado 'YYYY-MM-DD'.
+    Aceita 'YYYY-MM-DD' ou 'DD/MM/YYYY'. Retorna '' se vazio ou inválido.
+    """
+    if not valor:
+        return ""
+    s = str(valor).strip()[:10]
+    if not s:
+        return ""
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return ""
+
+
+def formatar_data_br(valor: str | date | datetime | None) -> str:
+    """Formata uma data ('YYYY-MM-DD', date ou datetime) para 'DD/MM/YYYY' (ou '-' se vazia)."""
+    if not valor:
+        return "-"
+    if isinstance(valor, (date, datetime)):
+        return valor.strftime("%d/%m/%Y")
+    iso = normalizar_data_iso(str(valor))
+    if not iso:
+        return "-"
+    return f"{iso[8:10]}/{iso[5:7]}/{iso[0:4]}"
+
+
+def obter_data_inicio_efetiva(usuario: dict | None) -> date | None:
+    """
+    Retorna a data de início de registro efetiva do funcionário (`data_inicio_registro`,
+    com fallback compatível para `data_admissao` em cadastros legados), ou None se vazia.
+    """
+    if not usuario:
+        return None
+    raw = usuario.get("data_inicio_registro") or usuario.get("data_admissao") or ""
+    iso = normalizar_data_iso(raw)
+    if not iso:
+        return None
+    try:
+        return datetime.strptime(iso, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
 def usuario_eh_pj(usuario: dict | None, escala: dict | None = None) -> bool:
     """Retorna True quando o usuário está vinculado como PJ (Prestador de Serviço)."""
     if not usuario:
@@ -98,28 +145,28 @@ def obter_jornada_prevista_dia(
     if isento:
         return (0, [], 0)
 
+    # Verifica se data alvo é anterior à data de início de registro / admissão (inclusive no fallback)
+    dt_inicio_reg = obter_data_inicio_efetiva(usuario)
+    if dt_inicio_reg and dt_alvo < dt_inicio_reg:
+        return (0, [], 0)
+
     if not escala:
         # Fallback 44h comercial Seg-Sex
         if dt_alvo.weekday() < 5 and not eh_feriado:
             return (528, ["08:00", "12:00", "13:12", "18:00"], 60)
         return (0, [], 60)
 
-    # Verifica se data alvo é anterior à admissão do colaborador
-    adm_str = usuario.get("data_admissao")
-    if adm_str:
-        try:
-            dt_adm = datetime.strptime(adm_str[:10], "%Y-%m-%d").date()
-            if dt_alvo < dt_adm:
-                return (0, [], 0)
-        except ValueError:
-            pass
-
     tipo_escala = escala.get("tipo", "semanal")
     intervalo_min = int(escala.get("intervalo_minimo_min", 60))
 
     if tipo_escala == "12x36":
-        # Na escala 12x36 trabalha dia sim, dia não a partir da data_base_escala ou data_admissao
-        base_str = usuario.get("data_base_escala") or usuario.get("data_admissao") or "2026-01-01"
+        # Na escala 12x36 trabalha dia sim, dia não a partir da data_base_escala ou data_inicio_registro/data_admissao
+        base_str = (
+            usuario.get("data_base_escala")
+            or usuario.get("data_inicio_registro")
+            or usuario.get("data_admissao")
+            or "2026-01-01"
+        )
         try:
             dt_base = datetime.strptime(base_str[:10], "%Y-%m-%d").date()
         except ValueError:
@@ -225,6 +272,8 @@ def calcular_dia_clt(
     eh_feriado = feriado_doc is not None
     tipo_escala = escala.get("tipo", "semanal") if escala else "semanal"
     isento_ponto, regime_vinculo = usuario_eh_isento_ponto(usuario, escala)
+    dt_inicio_reg = obter_data_inicio_efetiva(usuario)
+    anterior_ao_inicio = bool(dt_inicio_reg and dt_alvo < dt_inicio_reg)
 
     min_previstos, horarios_previstos, intervalo_min_escala = obter_jornada_prevista_dia(
         escala, usuario, dt_alvo, eh_feriado
@@ -313,7 +362,7 @@ def calcular_dia_clt(
 
     alertas = []
     batida_impar = len(dts_ativas) % 2 != 0
-    if not isento_ponto and batida_impar and dt_alvo < hoje_sp:
+    if not isento_ponto and not anterior_ao_inicio and batida_impar and dt_alvo < hoje_sp:
         alertas.append(
             {
                 "codigo": "BATIDA_IMPAR",
@@ -414,8 +463,8 @@ def calcular_dia_clt(
         len(dts_ativas) == 0 or (len(dts_ativas) < len(horarios_previstos) and batidas_ativas[-1]["tipo"] != "SAIDA")
     )
 
-    if isento_ponto:
-        # Admin e PJ: isentos de controle de jornada CLT (zero atrasos, faltas, extras ou banco de horas)
+    if isento_ponto or anterior_ao_inicio:
+        # Admin, PJ ou datas anteriores ao início do registro: zero atrasos, faltas ou saldo negativo
         saldo_dia_min = 0
     elif dia_futuro:
         saldo_dia_min = 0
@@ -446,6 +495,8 @@ def calcular_dia_clt(
             status_dia = "PJ (Registrado)" if len(dts_ativas) > 0 else "PJ (Sem Controle CLT)"
         else:
             status_dia = "Isento (Admin)"
+    elif anterior_ao_inicio and len(dts_ativas) == 0:
+        status_dia = "Pré-Admissão"
     elif dia_futuro:
         status_dia = "Futuro"
     elif motivo_abono and min_efetivos_com_abono >= min_previstos:

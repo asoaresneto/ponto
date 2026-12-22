@@ -259,6 +259,8 @@ def _seed_initial_data(db):
                 "cargo": "Gestor de RH / DP",
                 "departamento": "Recursos Humanos",
                 "matricula": "ADM001",
+                "data_nascimento": "",
+                "data_inicio_registro": f"{ano_atual}-01-02",
                 "data_admissao": f"{ano_atual}-01-02",
                 "empresa_id": empresa_id,
                 "escala_id": escala_padrao["_id"] if escala_padrao else None,
