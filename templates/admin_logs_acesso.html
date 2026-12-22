@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Logs de Acesso & Auditoria • IMCELER{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+  <!-- Cabeçalho -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-imceler-accentHover">Segurança &amp; Auditoria de Autenticação</span>
+      <h1 class="text-xl font-bold text-imceler-primary">Logs de Acesso dos Usuários</h1>
+      <p class="text-xs text-slate-500">
+        Monitoramento de logins, tentativas inválidas, logouts e redefinições de senha (fuso America/Sao_Paulo)
+      </p>
+    </div>
+    <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-imceler-accentSoft border border-imceler-accent/40 text-imceler-primary text-xs font-bold">
+      <i data-lucide="activity" class="w-4 h-4 text-imceler-accentHover"></i>
+      <span>{{ total_filtrado }} evento(s) encontrado(s)</span>
+    </div>
+  </div>
+
+  <!-- Filtros de Auditoria -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+    <form method="GET" action="{{ url_for('admin_logs_acesso') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end text-xs">
+      <div>
+        <label class="block font-bold text-imceler-primary mb-1">Usuário Cadastrado</label>
+        <select name="usuario_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white focus:border-imceler-primary outline-none">
+          <option value="">Todos os usuários</option>
+          {% for u in usuarios_lista %}
+          <option value="{{ u._id }}" {{ 'selected' if (u._id|string) == usuario_id_sel else '' }}>
+            {{ u.nome }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label class="block font-bold text-imceler-primary mb-1">Busca (Nome / E-mail / IP)</label>
+        <input type="text" name="q" value="{{ busca_usuario }}" placeholder="Ex: nome@imceler.com.br"
+               class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
+      </div>
+
+      <div>
+        <label class="block font-bold text-imceler-primary mb-1">Tipo de Evento</label>
+        <select name="evento" class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white focus:border-imceler-primary outline-none">
+          <option value="">Todos os eventos</option>
+          {% for cod_ev, lbl_ev in eventos_opcoes %}
+          <option value="{{ cod_ev }}" {{ 'selected' if cod_ev == evento_sel else '' }}>{{ lbl_ev }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label class="block font-bold text-imceler-primary mb-1">Data Início</label>
+        <input type="date" name="data_inicio" value="{{ data_inicio }}"
+               class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
+      </div>
+
+      <div>
+        <label class="block font-bold text-imceler-primary mb-1">Data Fim</label>
+        <input type="date" name="data_fim" value="{{ data_fim }}"
+               class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:border-imceler-primary outline-none" />
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="submit"
+                class="flex-1 py-2 px-3.5 rounded-xl bg-imceler-primary hover:bg-imceler-dark text-white font-bold h-[36px] inline-flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-imceler-accent"></i> Filtrar
+        </button>
+        <a href="{{ url_for('admin_logs_acesso') }}"
+           class="py-2 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 font-semibold h-[36px] inline-flex items-center justify-center">
+          Limpar
+        </a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Tabela Responsiva de Logs de Acesso -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-xs">
+        <thead class="bg-imceler-primary text-white uppercase font-semibold">
+          <tr>
+            <th class="px-4 py-3 text-left">Data / Hora (SP)</th>
+            <th class="px-4 py-3 text-left">Evento</th>
+            <th class="px-4 py-3 text-left">Usuário / E-mail</th>
+            <th class="px-4 py-3 text-left">IP de Origem</th>
+            <th class="px-4 py-3 text-left">Dispositivo / User-Agent</th>
+            <th class="px-4 py-3 text-left">Observação</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for lg in logs %}
+          <tr class="hover:bg-imceler-accentSoft/40">
+            <td class="px-4 py-3 whitespace-nowrap font-mono font-semibold text-imceler-primary">
+              {{ lg._data_hora_fmt }}
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              {% set ev = lg.evento %}
+              <span class="px-2.5 py-0.5 rounded-full font-bold text-[11px]
+                {{ 'bg-emerald-100 text-emerald-800' if ev == 'login_sucesso' else
+                   ('bg-rose-100 text-rose-800' if ev == 'login_falha' else
+                   ('bg-amber-100 text-amber-900' if ev == 'solicitacao_reset_senha' else
+                   ('bg-imceler-accentSoft text-imceler-primary border border-imceler-accent/40' if ev == 'senha_redefinida' else
+                    'bg-slate-100 text-slate-700'))) }}">
+                {{ lg._evento_label }}
+              </span>
+            </td>
+            <td class="px-4 py-3">
+              {% if lg.nome %}
+              <p class="font-bold text-imceler-primary">{{ lg.nome }}</p>
+              {% endif %}
+              <p class="font-mono text-slate-500">{{ lg.email or ('CPF ' ~ formatar_cpf(lg.cpf) if lg.cpf else 'Não identificado') }}</p>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap font-mono text-slate-700">
+              {{ lg.ip or '-' }}
+            </td>
+            <td class="px-4 py-3 max-w-xs">
+              <p class="truncate text-slate-600" title="{{ lg.user_agent }}">{{ lg.user_agent or '-' }}</p>
+            </td>
+            <td class="px-4 py-3 text-slate-500">
+              {{ lg.detalhes or '-' }}
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" class="px-4 py-10 text-center text-slate-400">
+              Nenhum registro de acesso encontrado para os filtros selecionados.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

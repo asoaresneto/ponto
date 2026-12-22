@@ -73,6 +73,17 @@ def init_db():
     # 9. Cache de Geocodificação Reversa (Nominatim OpenStreetMap)
     db.geo_cache.create_index([("chave", ASCENDING)], unique=True)
 
+    # 10. Tokens de Recuperação de Senha (uso único com expiração)
+    db.password_resets.create_index([("token_hash", ASCENDING)], unique=True)
+    db.password_resets.create_index([("usuario_id", ASCENDING), ("usado", ASCENDING)])
+    db.password_resets.create_index([("expira_em", ASCENDING)])
+
+    # 11. Log de Acesso dos Usuários (Auditoria de Autenticação e Segurança)
+    db.logs_acesso.create_index([("data_hora", DESCENDING)])
+    db.logs_acesso.create_index([("evento", ASCENDING), ("data_hora", DESCENDING)])
+    db.logs_acesso.create_index([("usuario_id", ASCENDING), ("data_hora", DESCENDING)])
+    db.logs_acesso.create_index([("email", ASCENDING), ("data_hora", DESCENDING)])
+
     _seed_initial_data(db)
     return db
 

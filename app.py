@@ -1,8 +1,9 @@
 import calendar
 import hashlib
 import os
+import re
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from functools import wraps
 
 from bson import ObjectId
@@ -32,7 +33,12 @@ from werkzeug.utils import secure_filename
 
 from config import Config, now_sp
 from database import clean_digits, get_db, init_db
-from services.audit_service import registrar_auditoria
+from services.audit_service import (
+    EVENTOS_LOG_ACESSO,
+    MAPA_LABEL_EVENTO_ACESSO,
+    registrar_auditoria,
+    registrar_log_acesso,
+)
 from services.clt_engine import (
     apurar_espelho_mensal,
     formatar_data_br,
@@ -42,6 +48,7 @@ from services.clt_engine import (
     usuario_eh_isento_ponto,
     usuario_eh_pj,
 )
+from services.email_service import enviar_email_reset_senha
 from services.geocoding import extrair_info_geo_marcacao
 from services.export_service import (
     exportar_aej_csv,
@@ -238,27 +245,55 @@ def create_app() -> Flask:
                 not usuario_doc
                 or not check_password_hash(usuario_doc.get("senha_hash", ""), senha)
             ):
+                ip_req = obter_ip_real()
+                ua_req = request.headers.get("User-Agent", "")
                 registrar_auditoria(
                     entidade="autenticacao",
                     acao="LOGIN_FALHA",
                     detalhes=f"Tentativa inválida para identificador '{identificador}'.",
-                    ip=obter_ip_real(),
+                    usuario=usuario_doc,
+                    ip=ip_req,
+                )
+                registrar_log_acesso(
+                    evento="login_falha",
+                    usuario=usuario_doc,
+                    email_informado=identificador,
+                    ip=ip_req,
+                    user_agent=ua_req,
+                    detalhes="Credenciais inválidas",
                 )
                 flash("CPF/E-mail ou senha incorretos.", "erro")
                 return render_template("login.html"), 401
 
             if not usuario_doc.get("ativo", True):
+                registrar_log_acesso(
+                    evento="login_falha",
+                    usuario=usuario_doc,
+                    email_informado=identificador,
+                    ip=obter_ip_real(),
+                    user_agent=request.headers.get("User-Agent", ""),
+                    detalhes="Tentativa de acesso com cadastro inativo",
+                )
                 flash("Seu cadastro está inativo. Contate o RH.", "erro")
                 return render_template("login.html"), 403
 
             user_obj = UsuarioLogado(usuario_doc)
             login_user(user_obj, remember=bool(request.form.get("lembrar")))
+            ip_req = obter_ip_real()
+            ua_req = request.headers.get("User-Agent", "")
             registrar_auditoria(
                 entidade="autenticacao",
                 acao="LOGIN_SUCESSO",
                 detalhes=f"Login realizado ({user_obj.perfil}).",
                 usuario=usuario_doc,
-                ip=obter_ip_real(),
+                ip=ip_req,
+            )
+            registrar_log_acesso(
+                evento="login_sucesso",
+                usuario=usuario_doc,
+                ip=ip_req,
+                user_agent=ua_req,
+                detalhes=f"Perfil: {user_obj.perfil}",
             )
 
             if user_obj.is_admin:
@@ -270,16 +305,254 @@ def create_app() -> Flask:
     @app.route("/logout", methods=["POST", "GET"])
     @login_required
     def logout():
+        ip_req = obter_ip_real()
+        ua_req = request.headers.get("User-Agent", "")
         registrar_auditoria(
             entidade="autenticacao",
             acao="LOGOUT",
             detalhes="Sessão encerrada pelo usuário.",
             usuario=current_user.doc,
-            ip=obter_ip_real(),
+            ip=ip_req,
+        )
+        registrar_log_acesso(
+            evento="logout",
+            usuario=current_user.doc,
+            ip=ip_req,
+            user_agent=ua_req,
+            detalhes="Sessão encerrada pelo usuário",
         )
         logout_user()
         flash("Você saiu do sistema com segurança.", "sucesso")
         return redirect(url_for("login"))
+
+    def _montar_url_publica(caminho: str) -> str:
+        """Gera URL absoluta oficial (https://ponto.petra.app.br/...) para links de e-mail."""
+        if Config.APP_PUBLIC_URL:
+            return f"{Config.APP_PUBLIC_URL}{caminho}"
+        proto = (
+            request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip()
+            or request.scheme
+            or "https"
+        )
+        host = (
+            request.headers.get("X-Forwarded-Host", "").split(",")[0].strip()
+            or request.host
+            or "ponto.petra.app.br"
+        )
+        return f"{proto}://{host}{caminho}"
+
+    @app.route("/esqueci-senha", methods=["GET", "POST"])
+    def esqueci_senha():
+        if current_user.is_authenticated:
+            return redirect(url_for("index"))
+
+        mensagem_generica = (
+            "Se o e-mail estiver cadastrado, enviaremos um link seguro para redefinir sua senha."
+        )
+
+        if request.method == "POST":
+            email_informado = (request.form.get("email") or "").strip().lower()
+            db = get_db()
+            agora = now_sp()
+            ip_req = obter_ip_real()
+            ua_req = request.headers.get("User-Agent", "")
+
+            usuario_doc = (
+                db.usuarios.find_one({"email": email_informado, "ativo": True})
+                if email_informado and "@" in email_informado
+                else None
+            )
+
+            if usuario_doc:
+                # Invalida eventuais tokens anteriores não utilizados deste usuário
+                db.password_resets.update_many(
+                    {"usuario_id": usuario_doc["_id"], "usado": False},
+                    {"$set": {"usado": True, "invalidado_em": agora}},
+                )
+
+                token_bruto = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(token_bruto.encode("utf-8")).hexdigest()
+                minutos_exp = Config.PASSWORD_RESET_EXPIRATION_MIN
+                expira_em = agora + timedelta(minutes=minutos_exp)
+
+                db.password_resets.insert_one(
+                    {
+                        "usuario_id": usuario_doc["_id"],
+                        "email": email_informado,
+                        "token_hash": token_hash,
+                        "criado_em": agora,
+                        "expira_em": expira_em,
+                        "usado": False,
+                        "usado_em": None,
+                        "solicitado_ip": ip_req,
+                    }
+                )
+
+                caminho_reset = url_for("redefinir_senha", token=token_bruto)
+                url_reset = _montar_url_publica(caminho_reset)
+
+                enviado, detalhe_smtp = enviar_email_reset_senha(
+                    destinatario=email_informado,
+                    nome_usuario=usuario_doc.get("nome", ""),
+                    url_reset=url_reset,
+                    minutos_validade=minutos_exp,
+                )
+
+                registrar_auditoria(
+                    entidade="autenticacao",
+                    acao="SOLICITACAO_RESET_SENHA",
+                    detalhes=(
+                        f"Solicitação de reset de senha para '{email_informado}' "
+                        f"(envio SMTP: {'SUCESSO' if enviado else 'FALHA - ' + detalhe_smtp[:120]})."
+                    ),
+                    usuario=usuario_doc,
+                    ip=ip_req,
+                )
+                registrar_log_acesso(
+                    evento="solicitacao_reset_senha",
+                    usuario=usuario_doc,
+                    email_informado=email_informado,
+                    ip=ip_req,
+                    user_agent=ua_req,
+                    detalhes="Link de redefinição enviado via SMTP" if enviado else "Falha no envio SMTP",
+                )
+            else:
+                registrar_auditoria(
+                    entidade="autenticacao",
+                    acao="SOLICITACAO_RESET_EMAIL_NAO_ENCONTRADO",
+                    detalhes=f"Solicitação de reset para e-mail não localizado/inativo: '{email_informado[:80]}'.",
+                    ip=ip_req,
+                )
+                registrar_log_acesso(
+                    evento="solicitacao_reset_senha",
+                    usuario=None,
+                    email_informado=email_informado[:120],
+                    ip=ip_req,
+                    user_agent=ua_req,
+                    detalhes="E-mail não localizado ou inativo",
+                )
+
+            flash(mensagem_generica, "sucesso")
+            return redirect(url_for("esqueci_senha", enviado="1"))
+
+        enviado_flag = request.args.get("enviado") == "1"
+        return render_template("esqueci_senha.html", enviado=enviado_flag)
+
+    @app.route("/redefinir-senha/<token>", methods=["GET", "POST"])
+    def redefinir_senha(token: str):
+        if current_user.is_authenticated:
+            return redirect(url_for("index"))
+
+        db = get_db()
+        agora = now_sp()
+        token_limpo = (token or "").strip()
+        token_hash = hashlib.sha256(token_limpo.encode("utf-8")).hexdigest()
+
+        reset_doc = db.password_resets.find_one({"token_hash": token_hash})
+        token_valido = False
+        motivo_invalido = "Este link de redefinição é inválido ou já foi utilizado."
+
+        if reset_doc:
+            expira_em = reset_doc.get("expira_em")
+            if expira_em and expira_em.tzinfo is None:
+                expira_em = expira_em.replace(tzinfo=Config.TZ)
+            else:
+                expira_em = expira_em.astimezone(Config.TZ) if expira_em else None
+
+            if reset_doc.get("usado", False):
+                motivo_invalido = "Este link de redefinição já foi utilizado anteriormente."
+            elif not expira_em or agora > expira_em:
+                motivo_invalido = (
+                    f"Este link expirou (limite de {Config.PASSWORD_RESET_EXPIRATION_MIN} minutos). "
+                    "Solicite um novo link abaixo."
+                )
+            else:
+                usuario_alvo = db.usuarios.find_one(
+                    {"_id": reset_doc["usuario_id"], "ativo": True}
+                )
+                if usuario_alvo:
+                    token_valido = True
+                else:
+                    motivo_invalido = "Cadastro de usuário inativo ou não localizado."
+
+        if not token_valido:
+            return (
+                render_template(
+                    "redefinir_senha.html",
+                    token_valido=False,
+                    motivo_invalido=motivo_invalido,
+                    token=token_limpo,
+                ),
+                400,
+            )
+
+        if request.method == "POST":
+            nova_senha = request.form.get("senha") or ""
+            confirmar_senha = request.form.get("confirmar_senha") or ""
+
+            if len(nova_senha) < 6:
+                flash("A nova senha deve ter pelo menos 6 caracteres.", "erro")
+                return render_template(
+                    "redefinir_senha.html",
+                    token_valido=True,
+                    token=token_limpo,
+                )
+
+            if nova_senha != confirmar_senha:
+                flash("A confirmação de senha não coincide com a nova senha.", "erro")
+                return render_template(
+                    "redefinir_senha.html",
+                    token_valido=True,
+                    token=token_limpo,
+                )
+
+            ip_req = obter_ip_real()
+            ua_req = request.headers.get("User-Agent", "")
+
+            # Marca o token como usado de forma atômica (evita reuso concorrente)
+            res_upd = db.password_resets.find_one_and_update(
+                {"_id": reset_doc["_id"], "usado": False},
+                {
+                    "$set": {
+                        "usado": True,
+                        "usado_em": agora,
+                        "usado_ip": ip_req,
+                    }
+                },
+            )
+            if not res_upd:
+                flash("Este link já foi utilizado. Faça login ou solicite um novo link.", "erro")
+                return redirect(url_for("esqueci_senha"))
+
+            novo_hash = generate_password_hash(nova_senha)
+            db.usuarios.update_one(
+                {"_id": reset_doc["usuario_id"]},
+                {"$set": {"senha_hash": novo_hash, "senha_redefinida_em": agora}},
+            )
+
+            usuario_doc = db.usuarios.find_one({"_id": reset_doc["usuario_id"]})
+            registrar_auditoria(
+                entidade="autenticacao",
+                acao="SENHA_REDEFINIDA_POR_TOKEN",
+                detalhes="Senha redefinida com sucesso via link de recuperação por e-mail.",
+                usuario=usuario_doc,
+                ip=ip_req,
+            )
+            registrar_log_acesso(
+                evento="senha_redefinida",
+                usuario=usuario_doc,
+                ip=ip_req,
+                user_agent=ua_req,
+                detalhes="Senha redefinida via link de recuperação por e-mail",
+            )
+            flash("Sua senha foi redefinida com sucesso! Faça login com a nova senha.", "sucesso")
+            return redirect(url_for("login"))
+
+        return render_template(
+            "redefinir_senha.html",
+            token_valido=True,
+            token=token_limpo,
+        )
 
     # =========================================================================
     # ÁREA DO COLABORADOR (MOBILE-FIRST / PWA)
@@ -1185,6 +1458,102 @@ def create_app() -> Flask:
             logs_auditoria=logs_auditoria,
             integridade=integridade,
             mapa_label_tipo=MAPA_LABEL_TIPO,
+        )
+
+    @app.route("/admin/logs-acesso")
+    @admin_required
+    def admin_logs_acesso():
+        db = get_db()
+        busca_usuario = (request.args.get("q") or "").strip()
+        usuario_id_sel = (request.args.get("usuario_id") or "").strip()
+        evento_sel = (request.args.get("evento") or "").strip()
+        data_inicio = normalizar_data_iso(request.args.get("data_inicio"))
+        data_fim = normalizar_data_iso(request.args.get("data_fim"))
+
+        filtro: dict = {
+            "$or": [
+                {"empresa_id": current_user.empresa_id},
+                {"empresa_id": None},
+            ]
+        }
+        condicoes_and = [filtro]
+
+        if usuario_id_sel:
+            try:
+                condicoes_and.append({"usuario_id": ObjectId(usuario_id_sel)})
+            except Exception:
+                pass
+
+        if busca_usuario:
+            termo_esc = re.escape(busca_usuario)
+            condicoes_and.append(
+                {
+                    "$or": [
+                        {"email": {"$regex": termo_esc, "$options": "i"}},
+                        {"nome": {"$regex": termo_esc, "$options": "i"}},
+                        {"cpf": {"$regex": termo_esc, "$options": "i"}},
+                        {"ip": {"$regex": termo_esc, "$options": "i"}},
+                    ]
+                }
+            )
+
+        eventos_validos = {ev[0] for ev in EVENTOS_LOG_ACESSO}
+        if evento_sel and evento_sel in eventos_validos:
+            condicoes_and.append({"evento": evento_sel})
+
+        faixa_dt: dict = {}
+        if data_inicio:
+            dt_ini = datetime.combine(
+                datetime.strptime(data_inicio, "%Y-%m-%d").date(),
+                time(0, 0, 0),
+                tzinfo=Config.TZ,
+            )
+            faixa_dt["$gte"] = dt_ini
+        if data_fim:
+            dt_fim = datetime.combine(
+                datetime.strptime(data_fim, "%Y-%m-%d").date(),
+                time(23, 59, 59, 999999),
+                tzinfo=Config.TZ,
+            )
+            faixa_dt["$lte"] = dt_fim
+        if faixa_dt:
+            condicoes_and.append({"data_hora": faixa_dt})
+
+        query_final = (
+            condicoes_and[0] if len(condicoes_and) == 1 else {"$and": condicoes_and}
+        )
+
+        total_filtrado = db.logs_acesso.count_documents(query_final)
+        logs_raw = list(
+            db.logs_acesso.find(query_final).sort("data_hora", -1).limit(300)
+        )
+        for lg in logs_raw:
+            dt_lg = lg.get("data_hora")
+            if isinstance(dt_lg, datetime):
+                lg["_data_hora_fmt"] = dt_lg.astimezone(Config.TZ).strftime(
+                    "%d/%m/%Y %H:%M:%S"
+                )
+            else:
+                lg["_data_hora_fmt"] = lg.get("data_hora_br") or "-"
+            lg["_evento_label"] = MAPA_LABEL_EVENTO_ACESSO.get(
+                lg.get("evento", ""), lg.get("evento", "-")
+            )
+
+        usuarios_lista = list(
+            db.usuarios.find({"empresa_id": current_user.empresa_id}).sort("nome", 1)
+        )
+
+        return render_template(
+            "admin_logs_acesso.html",
+            logs=logs_raw,
+            total_filtrado=total_filtrado,
+            usuarios_lista=usuarios_lista,
+            eventos_opcoes=EVENTOS_LOG_ACESSO,
+            busca_usuario=busca_usuario,
+            usuario_id_sel=usuario_id_sel,
+            evento_sel=evento_sel,
+            data_inicio=data_inicio,
+            data_fim=data_fim,
         )
 
     return app

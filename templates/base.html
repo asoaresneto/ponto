@@ -104,6 +104,10 @@
                 {% endif %}
               </span>
             </a>
+            <a href="{{ url_for('admin_logs_acesso') }}"
+               class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'admin_logs_acesso' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
+              <span class="inline-flex items-center gap-1.5"><i data-lucide="key-round" class="w-4 h-4 {{ 'text-imceler-accent' if request.endpoint == 'admin_logs_acesso' else '' }}"></i> Logs de Acesso</span>
+            </a>
             {% else %}
             <a href="{{ url_for('painel_colaborador') }}"
                class="px-3 py-2 rounded-xl text-sm font-semibold transition {{ 'bg-imceler-primary text-white shadow-sm' if request.endpoint == 'painel_colaborador' else 'text-slate-600 hover:bg-imceler-accentSoft hover:text-imceler-primary' }}">
@@ -146,6 +150,9 @@
       <a href="{{ url_for('admin_espelho') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_espelho' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">Espelho Mensal &amp; AFD/AEJ</a>
       <a href="{{ url_for('admin_ajustes') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_ajustes' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">
         Ajustes &amp; Auditoria {% if ajustes_pendentes_nav > 0 %}({{ ajustes_pendentes_nav }}){% endif %}
+      </a>
+      <a href="{{ url_for('admin_logs_acesso') }}" class="block px-3 py-2 rounded-xl text-sm font-semibold {{ 'bg-imceler-primary text-white' if request.endpoint == 'admin_logs_acesso' else 'text-slate-700 hover:bg-imceler-accentSoft' }}">
+        Logs de Acesso
       </a>
       {% else %}
       <a href="{{ url_for('painel_colaborador') }}" class="block px-3 py-2 rounded-xl text-sm font-bold {{ 'bg-imceler-primary text-white' if request.endpoint == 'painel_colaborador' else 'text-imceler-accentHover hover:bg-imceler-accentSoft' }}">Registrar Meu Ponto</a>

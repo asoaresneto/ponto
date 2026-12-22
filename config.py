@@ -14,6 +14,11 @@ class Config:
     SECRET_KEY = os.getenv(
         "SECRET_KEY", "dev-rep-p-secret-key-alterar-em-producao-671-2021"
     )
+    APP_PUBLIC_URL = (
+        os.getenv("APP_PUBLIC_URL", "").strip()
+        or os.getenv("APP_BASE_URL", "").strip()
+        or "https://ponto.petra.app.br"
+    ).rstrip("/")
 
     MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017")
     MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "ponto_eletronico_db")
@@ -36,6 +41,21 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
+
+    # Configurações SMTP (Purelymail) — lidas exclusivamente do .env
+    MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.purelymail.com").strip()
+    MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
+    MAIL_USE_TLS = os.getenv("MAIL_USE_TLS", "true").strip().lower() == "true"
+    MAIL_USE_SSL = os.getenv("MAIL_USE_SSL", "false").strip().lower() == "true"
+    MAIL_USERNAME = os.getenv("MAIL_USERNAME", "").strip()
+    MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
+    MAIL_DEFAULT_SENDER = (
+        os.getenv("MAIL_DEFAULT_SENDER", "").strip() or MAIL_USERNAME
+    )
+    MAIL_TIMEOUT_SEC = int(os.getenv("MAIL_TIMEOUT_SEC", "10"))
+    PASSWORD_RESET_EXPIRATION_MIN = int(
+        os.getenv("PASSWORD_RESET_EXPIRATION_MIN", "30")
+    )
 
     # Metadados do Software REP-P (Portaria MTP nº 671/2021)
     REP_SOFTWARE_NOME = "PontoLegal REP-P Enterprise"
