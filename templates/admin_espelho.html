@@ -2,7 +2,7 @@
 {% block title %}Espelho de Ponto & Exportações Legais • IMCELER{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6"
+<div class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6"
      x-data="{ modalTratamento: false, dataAlvo: '', categoriaTrat: 'INCLUSAO_BATIDA' }">
 
   <!-- Barra de Filtro: Colaborador + Competência + Exportações Portaria 671 -->
@@ -134,7 +134,7 @@
 
   <!-- Tabela Detalhada Dia a Dia -->
   <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-    <div class="overflow-x-auto">
+    <div class="scroll-suave w-full">
       <table class="min-w-full divide-y divide-slate-200 text-xs">
         <thead class="bg-imceler-primary text-white uppercase font-semibold">
           <tr>
